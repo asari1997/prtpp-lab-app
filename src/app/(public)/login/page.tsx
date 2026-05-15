@@ -1,0 +1,243 @@
+// src/app/(public)/login/page.tsx
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { createClient } from '../../../lib/supabase/client';
+
+export default function LoginPage() {
+  const router = useRouter();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
+
+  // --- STATE BARU UNTUK LUPA PASSWORD ---
+  const [isForgotModalOpen, setIsForgotModalOpen] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [isForgotLoading, setIsForgotLoading] = useState(false);
+  const [forgotMessage, setForgotMessage] = useState({ text: '', type: '' });
+
+  const supabase = createClient();
+
+  // ==========================================
+  // FUNGSI LOGIN UTAMA
+  // ==========================================
+  const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setIsLoading(true);
+    setErrorMessage('');
+
+    const { error } = await supabase.auth.signInWithPassword({
+      email: email,
+      password: password,
+    });
+
+    if (!error) {
+      router.refresh();
+      router.push('/dashboard');
+    } else {
+      if (error.message.includes('Invalid login credentials')) {
+        setErrorMessage('Email atau kata sandi tidak valid.');
+      } else {
+        setErrorMessage(error.message);
+      }
+      setIsLoading(false);
+    }
+  };
+
+  // ==========================================
+  // FUNGSI RESET PASSWORD
+  // ==========================================
+  const handleForgotPassword = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setIsForgotLoading(true);
+    setForgotMessage({ text: '', type: '' });
+
+    // 1. CEK KETERSEDIAAN EMAIL VIA RPC SUPABASE
+    const { data: emailExists, error: rpcError } = await supabase.rpc('check_email_exists', {
+      check_email: forgotEmail
+    });
+
+    // Jika terjadi error jaringan atau email tidak ada (false)
+    if (rpcError || !emailExists) {
+      setForgotMessage({ 
+        text: 'Alamat email tidak ditemukan. Pastikan Anda sudah terdaftar.', 
+        type: 'error' 
+      });
+      setIsForgotLoading(false);
+      return; // Hentikan proses di sini
+    }
+
+    // 2. JIKA EMAIL VALID, KIRIMKAN LINK RESET
+    const { error } = await supabase.auth.resetPasswordForEmail(forgotEmail, {
+      redirectTo: `${window.location.origin}/update-password`, 
+    });
+
+    if (error) {
+      setForgotMessage({ text: error.message, type: 'error' });
+    } else {
+      setForgotMessage({ 
+        text: 'Tautan pemulihan kata sandi telah dikirim! Silakan periksa kotak masuk atau folder spam Anda.', 
+        type: 'success' 
+      });
+      setForgotEmail(''); 
+    }
+    
+    setIsForgotLoading(false);
+  };
+
+  return (
+    <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center p-4 bg-slate-50 relative">
+      <div className="w-full max-w-md bg-white rounded-3xl shadow-xl border border-slate-100 p-8">
+        
+        {/* Header */}
+        <div className="text-center mb-8">
+          <h1 className="text-2xl font-extrabold text-slate-800 tracking-tight">Selamat Datang</h1>
+          <p className="text-sm text-slate-500 mt-2">
+            Masuk ke sistem informasi PRTPP Lab
+          </p>
+        </div>
+
+        {/* Form Login */}
+        <form onSubmit={handleLogin} className="space-y-5">
+          
+          {/* Pesan Error Login */}
+          {errorMessage && (
+            <div className="p-3 bg-red-50 text-red-600 text-sm font-bold rounded-xl border border-red-100 text-center animate-in fade-in zoom-in duration-300">
+              {errorMessage}
+            </div>
+          )}
+          
+          {/* Input Email */}
+          <div>
+            <label className="block text-sm font-bold text-slate-700 mb-1">Email</label>
+            <div className="relative">
+              <input 
+                type="email" 
+                name="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                placeholder="Masukkan email Anda" 
+                className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition bg-slate-50 focus:bg-white text-sm"
+              />
+              <svg className="w-5 h-5 text-slate-400 absolute left-3 top-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 12a4 4 0 10-8 0 4 4 0 008 0zm0 0v1.5a2.5 2.5 0 005 0V12a9 9 0 10-9 9m4.5-1.206a8.959 8.959 0 01-4.5 1.207"></path>
+              </svg>
+            </div>
+          </div>
+
+          {/* Input Password */}
+          <div>
+            <div className="flex justify-between items-center mb-1">
+              <label className="block text-sm font-bold text-slate-700">Kata Sandi</label>
+              {/* PERUBAHAN: Tombol Lupa Sandi memicu Modal */}
+              <button 
+                type="button" 
+                onClick={() => {
+                  setIsForgotModalOpen(true);
+                  setForgotMessage({ text: '', type: '' });
+                }}
+                className="text-xs font-semibold text-blue-600 hover:text-blue-800 transition-colors cursor-pointer"
+              >
+                Lupa sandi?
+              </button>
+            </div>
+            <div className="relative">
+              <input 
+                type="password" 
+                name="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                placeholder="••••••••" 
+                className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition bg-slate-50 focus:bg-white text-sm"
+              />
+              <svg className="w-5 h-5 text-slate-400 absolute left-3 top-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path>
+              </svg>
+            </div>
+          </div>
+
+          {/* Tombol Submit Login */}
+          <button 
+            type="submit" 
+            disabled={isLoading}
+            className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl transition shadow-md hover:shadow-lg disabled:opacity-70 flex justify-center items-center"
+          >
+            {isLoading ? (
+              <svg className="animate-spin h-5 w-5 text-white" viewBox="0 0 24 24">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none"></circle>
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+              </svg>
+            ) : "Masuk"}
+          </button>
+        </form>
+
+        <div className="mt-8 text-center text-sm text-slate-500">
+          Belum memiliki akun?{' '}
+          <Link href="/register" className="font-bold text-blue-600 hover:underline">
+            Daftar Sekarang
+          </Link>
+        </div>
+      </div>
+
+      {/* ========================================== */}
+      {/* MODAL LUPA PASSWORD */}
+      {/* ========================================== */}
+      {isForgotModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4">
+          <div className="bg-white rounded-3xl shadow-2xl p-8 max-w-sm w-full animate-in fade-in zoom-in duration-200">
+            
+            <h3 className="text-xl font-extrabold text-slate-800 mb-2">Lupa Kata Sandi?</h3>
+            <p className="text-sm text-slate-500 mb-6 leading-relaxed">
+              Masukkan alamat email yang terdaftar. Kami akan mengirimkan tautan untuk mengatur ulang kata sandi Anda.
+            </p>
+
+            {/* Pesan Status Reset */}
+            {forgotMessage.text && (
+              <div className={`p-3 mb-5 text-sm font-bold rounded-xl border ${
+                forgotMessage.type === 'success' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-red-50 text-red-600 border-red-200'
+              }`}>
+                {forgotMessage.text}
+              </div>
+            )}
+
+            <form onSubmit={handleForgotPassword} className="space-y-4">
+              <div>
+                <input 
+                  type="email" 
+                  value={forgotEmail}
+                  onChange={(e) => setForgotEmail(e.target.value)}
+                  required
+                  placeholder="email@instansi.ac.id" 
+                  className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-500 outline-none bg-slate-50 focus:bg-white text-sm"
+                />
+              </div>
+
+              <div className="flex gap-3 mt-6">
+                <button 
+                  type="button" 
+                  onClick={() => setIsForgotModalOpen(false)}
+                  className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-3 rounded-xl transition"
+                >
+                  Batal
+                </button>
+                <button 
+                  type="submit" 
+                  disabled={isForgotLoading || forgotEmail === ''}
+                  className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl transition disabled:opacity-70 flex justify-center items-center"
+                >
+                  {isForgotLoading ? 'Mengirim...' : 'Kirim Tautan'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+    </div>
+  );
+}

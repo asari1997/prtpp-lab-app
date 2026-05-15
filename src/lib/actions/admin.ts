@@ -1,0 +1,266 @@
+// src/lib/actions/admin.ts
+'use server';
+
+import { createClient } from '../supabase/server';
+import { revalidatePath } from 'next/cache';
+
+// src/lib/actions/admin.ts
+
+export async function updateStatusReservasi(reservasiId: string, statusBaru: string) {
+  const supabase = await createClient();
+  
+  // 1. Dapatkan data Admin yang sedang mengeksekusi aksi ini
+  const { data: { user } } = await supabase.auth.getUser();
+  const { data: profile } = await supabase.from('profiles').select('role').eq('id', user?.id).single();
+
+  if (profile?.role !== 'admin' && profile?.role !== 'superadmin') {
+    return { success: false, message: 'Akses ditolak. Anda bukan Admin.' };
+  }
+
+  // 2. Siapkan data yang akan di-update
+  const updatePayload: any = { 
+    status_reservasi: statusBaru,
+    persetujuan_admin: statusBaru // <-- TAMBAHAN KUNCI: Ubah status mikro agar notif Dasbor Admin hilang
+  };
+
+  // Jika admin menyetujui atau menolak, rekam ID Admin tersebut!
+  if (statusBaru === 'Disetujui' || statusBaru === 'Ditolak') {
+    updatePayload.disetujui_oleh = user?.id;
+  }
+
+  // 3. Simpan ke database
+  const { error } = await supabase
+    .from('jadwal_reservasi')
+    .update(updatePayload)
+    .eq('id', reservasiId);
+
+  if (error) {
+    return { success: false, message: error.message };
+  }
+
+  // Refresh semua jalur yang terdampak agar UI tersinkronisasi instan
+  revalidatePath('/admin/reservasi');
+  revalidatePath('/dashboard');
+  revalidatePath('/jadwal');
+  return { success: true };
+}
+
+export async function upsertAlat(formData: FormData, id?: string) {
+  const supabase = await createClient();
+  
+  // 1. Tangkap Berkas Gambar
+  const fileGambar = formData.get('gambar') as File | null;
+  let gambarUrl = (formData.get('gambar_lama') as string) || null;
+
+  if (fileGambar && fileGambar.size > 0) {
+    try {
+      const fileExt = fileGambar.name.split('.').pop();
+      const fileName = `${Date.now()}-${Math.random().toString(36).substring(2, 9)}.${fileExt}`;
+      
+      const arrayBuffer = await fileGambar.arrayBuffer();
+
+      const { data: uploadData, error: uploadError } = await supabase.storage
+        .from('katalog-gambar')
+        .upload(fileName, arrayBuffer, {
+          contentType: fileGambar.type,
+          upsert: true
+        });
+
+      if (!uploadError) {
+        const { data } = supabase.storage.from('katalog-gambar').getPublicUrl(fileName);
+        gambarUrl = data.publicUrl;
+      }
+    } catch (e) {
+      console.error("🚨 Error Proses Gambar:", e);
+    }
+  }
+
+  // 2. Ekstraksi Nilai Form secara Mandiri (Penting untuk Sinkronisasi)
+  const namaAlat = formData.get('nama_alat') as string;
+  const kategoriVal = formData.get('kategori') as string;
+  const lokasiVal = formData.get('lokasi') as string;
+  const statusOp = formData.get('status_operasional') as string;
+  const spekLabel = formData.get('spek_label') as string;
+  const spekValue = formData.get('spek_value') as string;
+
+  // 3. Susun Objek Spesifikasi
+  const spesifikasiObj: any = { 
+    desc: formData.get('deskripsi') as string,
+    gambar: gambarUrl 
+  };
+
+  if (spekLabel && spekValue) {
+    spesifikasiObj.spekKunci = { label: spekLabel, value: spekValue };
+  }
+
+  const parameter_logbook = JSON.parse((formData.get('parameter_logbook') as string) || '[]');
+
+  const dataAlat = {
+    nama_alat: namaAlat,
+    kategori: kategoriVal,
+    lokasi: lokasiVal,
+    status_operasional: statusOp,
+    spesifikasi: spesifikasiObj,
+    parameter_logbook: parameter_logbook
+  };
+
+  // 4. Simpan ke Database
+  const result = id 
+    ? await supabase.from('katalog_alat').update(dataAlat).eq('id', id)
+    : await supabase.from('katalog_alat').insert([dataAlat]);
+
+  if (result.error) return { success: false, message: result.error.message };
+  
+  // 5. LOGIKA SINKRONISASI MASTER DATA (AUTO-POPULATE)
+  try {
+    // A. Sinkronisasi Kategori Alat
+    if (kategoriVal) {
+      const trimmedKategori = kategoriVal.trim();
+      const { data: existKat } = await supabase
+        .from('master_data')
+        .select('id')
+        .eq('kategori', 'KATEGORI_ALAT')
+        .ilike('nilai', trimmedKategori)
+        .maybeSingle();
+        
+      if (!existKat && trimmedKategori !== '') {
+        await supabase.from('master_data').insert([{ kategori: 'KATEGORI_ALAT', nilai: trimmedKategori }]);
+      }
+    }
+
+    // B. Sinkronisasi Lokasi Lab
+    if (lokasiVal) {
+      const trimmedLokasi = lokasiVal.trim();
+      const { data: existLok } = await supabase
+        .from('master_data')
+        .select('id')
+        .eq('kategori', 'LOKASI_LAB')
+        .ilike('nilai', trimmedLokasi)
+        .maybeSingle();
+        
+      if (!existLok && trimmedLokasi !== '') {
+        await supabase.from('master_data').insert([{ kategori: 'LOKASI_LAB', nilai: trimmedLokasi }]);
+      }
+    }
+  } catch (syncError) {
+    console.error("Gagal sinkronisasi master data (Alat):", syncError);
+  }
+
+  // Membersihkan cache agar perubahan langsung terlihat di katalog publik dan dasbor
+  revalidatePath('/');
+  revalidatePath('/admin/katalog');
+  
+  return { success: true };
+}
+
+export async function hapusAlat(id: string) {
+  const supabase = await createClient();
+  const { error } = await supabase.from('katalog_alat').delete().eq('id', id);
+  if (error) return { success: false, message: error.message };
+  revalidatePath('/');
+  revalidatePath('/admin/katalog');
+  return { success: true };
+}
+
+export async function verifikasiAkun(userId: string, statusBaru: string) {
+  const supabase = await createClient();
+  
+  // Validasi keamanan: Pastikan hanya admin/superadmin yang mengeksekusi
+  const { data: { user } } = await supabase.auth.getUser();
+  const { data: profile } = await supabase.from('profiles').select('role').eq('id', user?.id).single();
+
+  if (profile?.role !== 'admin' && profile?.role !== 'superadmin') {
+    return { success: false, message: 'Akses ditolak.' };
+  }
+
+  // Update status_akun di tabel profiles
+  const { error } = await supabase
+    .from('profiles')
+    .update({ status_akun: statusBaru })
+    .eq('id', userId);
+
+  if (error) return { success: false, message: error.message };
+
+  revalidatePath('/admin/users');
+  return { success: true };
+}
+
+export async function toggleAccAdmin(statusSaatIni: boolean) {
+  const supabase = await createClient();
+  
+  const { data: { user } } = await supabase.auth.getUser();
+  const { data: profile } = await supabase.from('profiles').select('role').eq('id', user?.id).single();
+
+  if (profile?.role !== 'superadmin') {
+    return { success: false, message: 'Akses ditolak.' };
+  }
+
+  // Gunakan UPSERT agar anti-gagal meskipun tabel masih kosong
+  const { error } = await supabase
+    .from('pengaturan_sistem')
+    .upsert({ id: 1, wajib_acc_admin: !statusSaatIni });
+
+  if (error) return { success: false, message: error.message };
+  
+  // Pastikan import { revalidatePath } from 'next/cache'; sudah ada di baris teratas file
+  revalidatePath('/superadmin');
+  return { success: true };
+}
+
+export async function updateUserRole(userId: string, roleBaru: string) {
+  const supabase = await createClient();
+  
+  // Validasi mutlak Superadmin
+  const { data: { user } } = await supabase.auth.getUser();
+  const { data: profile } = await supabase.from('profiles').select('role').eq('id', user?.id).single();
+
+  if (profile?.role !== 'superadmin') {
+    return { success: false, message: 'Akses ditolak. Hanya Superadmin yang berhak.' };
+  }
+
+  // Update role di tabel profiles
+  const { error } = await supabase
+    .from('profiles')
+    .update({ role: roleBaru })
+    .eq('id', userId);
+
+  if (error) return { success: false, message: error.message };
+
+  revalidatePath('/superadmin');
+  return { success: true };
+}
+
+// Tambahkan di bagian bawah src/lib/actions/admin.ts
+
+export async function addMasterDataAction(kategori: string, nilai: string) {
+  const supabase = await createClient();
+  const nilaiBersih = nilai.trim();
+
+  if (!nilaiBersih) return { success: false, message: 'Data tidak boleh kosong' };
+
+  const { error } = await supabase.from('master_data').insert([{
+    kategori,
+    nilai: nilaiBersih,
+    is_aktif: true
+  }]);
+
+  if (error) {
+    if (error.code === '23505') return { success: false, message: `Data "${nilaiBersih}" sudah ada di kategori ini.` };
+    return { success: false, message: error.message };
+  }
+
+  // Membersihkan cache agar UI langsung terbarui tanpa perlu router.refresh() di klien
+  revalidatePath('/superadmin');
+  return { success: true };
+}
+
+export async function deleteMasterDataAction(id: string) {
+  const supabase = await createClient();
+  
+  const { error } = await supabase.from('master_data').delete().eq('id', id);
+  
+  if (error) return { success: false, message: error.message };
+
+  revalidatePath('/superadmin');
+  return { success: true };
+}

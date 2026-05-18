@@ -5,6 +5,7 @@ import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { createClient } from '../../lib/supabase/client';
+import ThemeToggle from '../ThemeToggle'; // <-- IMPORT TOMBOL TEMA DI SINI
 
 export default function Navbar() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -48,7 +49,6 @@ export default function Navbar() {
   useEffect(() => {
     let isMounted = true; 
 
-    // 1. Jadikan satu fungsi terpusat untuk mengambil data sesi & profil
     const fetchSessionAndProfile = async () => {
       try {
         const { data: { session }, error } = await supabase.auth.getSession();
@@ -76,13 +76,9 @@ export default function Navbar() {
       }
     };
 
-    // 2. Eksekusi sekali saat Navbar pertama kali dirender
     fetchSessionAndProfile();
 
-    // 3. Dengarkan perubahan sesi dari tab lain
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
-      // Filter ketat: Hanya jalankan ulang jika benar-benar ada perubahan status login antar tab.
-      // Kita mengabaikan event 'INITIAL_SESSION' agar tidak bertabrakan dengan fungsi di atas.
       if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'TOKEN_REFRESHED') {
         if (isMounted) fetchSessionAndProfile();
       }
@@ -104,7 +100,8 @@ export default function Navbar() {
   const isSuperadmin = userRole === 'superadmin';
 
   return (
-    <nav className="bg-white shadow-sm border-b border-slate-200 sticky top-0 z-50">
+    // Tambahkan transisi dan warna dark mode pada Navbar utama
+    <nav className="bg-white dark:bg-slate-950 shadow-sm border-b border-slate-200 dark:border-slate-800 sticky top-0 z-50 transition-colors duration-300">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between h-16 items-center">
           
@@ -116,20 +113,24 @@ export default function Navbar() {
               className="h-10 w-auto object-contain"
             />
             <div className="flex flex-col leading-tight">
-              <span className="text-xl font-extrabold text-blue-800 tracking-tight">
-                PRTPP<span className="text-blue-500">Lab</span>
+              {/* Teks logo disesuaikan kontrasnya untuk mode gelap */}
+              <span className="text-xl font-extrabold text-blue-800 dark:text-blue-500 tracking-tight transition-colors">
+                PRTPP<span className="text-blue-500 dark:text-blue-400">Lab</span>
               </span>
-              <span className="text-[10px] text-gray-500 font-semibold uppercase tracking-wider">
+              <span className="text-[10px] text-gray-500 dark:text-slate-400 font-semibold uppercase tracking-wider transition-colors">
                 Pusat Riset Teknologi dan Proses Pangan
               </span>
             </div>
           </Link>
 
-          {/* Hamburger (Mobile) */}
-          <div className="md:hidden flex items-center">
+          {/* AREA MOBILE: Theme Toggle & Hamburger */}
+          <div className="md:hidden flex items-center gap-2">
+            {/* 1. TOMBOL TEMA MOBILE */}
+            <ThemeToggle />
+            
             <button 
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-              className="text-gray-600 hover:text-blue-600 focus:outline-none p-2 transition"
+              className="text-gray-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 focus:outline-none p-2 transition-colors"
             >
               <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d={isMobileMenuOpen ? "M6 18L18 6M6 6l12 12" : "M4 6h16M4 12h16M4 18h16"} />
@@ -138,7 +139,7 @@ export default function Navbar() {
           </div>
 
           {/* Menu Navigasi (Desktop) */}
-          <div className="hidden md:flex space-x-8 items-center">
+          <div className="hidden md:flex space-x-6 lg:space-x-8 items-center">
             {navLinks.map((link) => {
               const isActive = pathname === link.href;
               return (
@@ -146,7 +147,9 @@ export default function Navbar() {
                   key={link.name} 
                   href={link.href}
                   className={`text-sm font-medium transition-colors ${
-                    isActive ? 'text-blue-600 font-bold' : 'text-gray-500 hover:text-blue-600'
+                    isActive 
+                      ? 'text-blue-600 dark:text-blue-400 font-bold' 
+                      : 'text-gray-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-300'
                   }`}
                 >
                   {link.name}
@@ -154,85 +157,90 @@ export default function Navbar() {
               );
             })}
             
-            {/* Area Akun (Login / Dropdown Profile) */}
-            {isAuthLoading ? (
-              <div className="w-32 h-10 bg-slate-100 animate-pulse rounded-full"></div>
-            ) : user ? (
-              <div className="relative" ref={dropdownRef}>
-                <button 
-                  onClick={() => setIsProfileDropdownOpen(!isProfileDropdownOpen)}
-                  className="flex items-center gap-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 px-4 py-2 rounded-full text-sm font-bold transition cursor-pointer"
-                >
-                  <div className="w-6 h-6 bg-blue-600 text-white rounded-full flex items-center justify-center text-xs">
-                    {user.email?.charAt(0).toUpperCase()}
-                  </div>
-                  Akun Saya
-                  <svg className={`w-4 h-4 text-slate-500 transition-transform ${isProfileDropdownOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>
-                </button>
-
-                {/* Isi Dropdown Desktop */}
-                {isProfileDropdownOpen && (
-                  <div className="absolute right-0 mt-3 w-56 bg-white rounded-2xl shadow-xl border border-slate-100 overflow-hidden flex flex-col z-50">
-                    <div className="px-4 py-3 bg-slate-50 border-b border-slate-100">
-                      <p className="text-xs text-slate-500 font-medium">Masuk sebagai</p>
-                      <p className="text-sm font-bold text-slate-800 truncate">{user.email}</p>
+            {/* 2. TOMBOL TEMA DESKTOP */}
+            <div className="border-l border-slate-200 dark:border-slate-700 pl-6 lg:pl-8 ml-2 flex items-center gap-4">
+              <ThemeToggle />
+              
+              {/* Area Akun (Login / Dropdown Profile) */}
+              {isAuthLoading ? (
+                <div className="w-32 h-10 bg-slate-100 dark:bg-slate-800 animate-pulse rounded-full"></div>
+              ) : user ? (
+                <div className="relative" ref={dropdownRef}>
+                  <button 
+                    onClick={() => setIsProfileDropdownOpen(!isProfileDropdownOpen)}
+                    className="flex items-center gap-2 bg-slate-50 dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 px-4 py-2 rounded-full text-sm font-bold transition-colors cursor-pointer"
+                  >
+                    <div className="w-6 h-6 bg-blue-600 text-white rounded-full flex items-center justify-center text-xs">
+                      {user.email?.charAt(0).toUpperCase()}
                     </div>
-                    
-                    <div className="p-2 flex flex-col gap-1">
-                      <Link 
-                        href="/dashboard" 
-                        onClick={() => setIsProfileDropdownOpen(false)}
-                        className="px-3 py-2 text-sm font-semibold text-slate-600 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition"
+                    Akun Saya
+                    <svg className={`w-4 h-4 text-slate-500 dark:text-slate-400 transition-transform ${isProfileDropdownOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>
+                  </button>
+
+                  {/* Isi Dropdown Desktop */}
+                  {isProfileDropdownOpen && (
+                    <div className="absolute right-0 mt-3 w-56 bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-100 dark:border-slate-800 overflow-hidden flex flex-col z-50">
+                      <div className="px-4 py-3 bg-slate-50 dark:bg-slate-950 border-b border-slate-100 dark:border-slate-800">
+                        <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">Masuk sebagai</p>
+                        <p className="text-sm font-bold text-slate-800 dark:text-slate-100 truncate">{user.email}</p>
+                      </div>
+                      
+                      <div className="p-2 flex flex-col gap-1">
+                        <Link 
+                          href="/dashboard" 
+                          onClick={() => setIsProfileDropdownOpen(false)}
+                          className="px-3 py-2 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800 rounded-xl transition-colors"
+                        >
+                          Dasbor Peneliti
+                        </Link>
+
+                        {isAdmin && (
+                          <Link 
+                            href="/admin" 
+                            onClick={() => setIsProfileDropdownOpen(false)}
+                            className="px-3 py-2 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800 rounded-xl transition-colors"
+                          >
+                            Dasbor Admin Lab
+                          </Link>
+                        )}
+
+                        {isSuperadmin && (
+                          <Link 
+                            href="/superadmin" 
+                            onClick={() => setIsProfileDropdownOpen(false)}
+                            className="px-3 py-2 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-purple-600 dark:hover:text-purple-400 hover:bg-purple-50 dark:hover:bg-slate-800 rounded-xl transition-colors"
+                          >
+                            Dasbor Superadmin
+                          </Link>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={handleLogout}
+                        className="w-full text-left px-4 py-2.5 text-sm font-bold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50 cursor-pointer transition-colors border-t border-slate-100 dark:border-slate-800"
                       >
-                        Dasbor Peneliti
-                      </Link>
-
-                      {isAdmin && (
-                        <Link 
-                          href="/admin" 
-                          onClick={() => setIsProfileDropdownOpen(false)}
-                          className="px-3 py-2 text-sm font-semibold text-slate-600 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition"
-                        >
-                          Dasbor Admin Lab
-                        </Link>
-                      )}
-
-                      {isSuperadmin && (
-                        <Link 
-                          href="/superadmin" 
-                          onClick={() => setIsProfileDropdownOpen(false)}
-                          className="px-3 py-2 text-sm font-semibold text-slate-600 hover:text-purple-600 hover:bg-purple-50 rounded-xl transition"
-                        >
-                          Dasbor Superadmin
-                        </Link>
-                      )}
+                        Keluar
+                      </button>
                     </div>
-
-                    <button
-                      type="button"
-                      onClick={handleLogout}
-                      className="w-full text-left px-4 py-2 text-sm font-bold text-red-600 hover:bg-red-50 hover:text-red-700 cursor-pointer transition-colors"
-                    >
-                      Keluar
-                    </button>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <Link 
-                href="/login"
-                className="bg-blue-600 text-white px-5 py-2 rounded-full text-sm font-bold hover:bg-blue-700 transition shadow-sm"
-              >
-                Masuk / Daftar
-              </Link>
-            )}
+                  )}
+                </div>
+              ) : (
+                <Link 
+                  href="/login"
+                  className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-full text-sm font-bold transition shadow-sm"
+                >
+                  Masuk / Daftar
+                </Link>
+              )}
+            </div>
           </div>
         </div>
       </div>
 
       {/* Dropdown Menu (Mobile) */}
       {isMobileMenuOpen && (
-        <div className="md:hidden absolute top-16 left-0 w-full bg-white shadow-xl border-b border-gray-100 flex flex-col p-4 z-40 max-h-[calc(100vh-4rem)] overflow-y-auto">
+        <div className="md:hidden absolute top-16 left-0 w-full bg-white dark:bg-slate-950 shadow-xl border-b border-gray-100 dark:border-slate-800 flex flex-col p-4 z-40 max-h-[calc(100vh-4rem)] overflow-y-auto transition-colors">
           {/* Menu Utama */}
           <div className="flex flex-col mb-4">
             {navLinks.map((link) => {
@@ -242,7 +250,9 @@ export default function Navbar() {
                   key={link.name} 
                   href={link.href}
                   onClick={() => setIsMobileMenuOpen(false)}
-                  className={`py-3 border-b border-slate-50 text-sm ${isActive ? 'text-blue-600 font-bold' : 'text-slate-600'}`}
+                  className={`py-3 border-b border-slate-50 dark:border-slate-900 text-sm transition-colors ${
+                    isActive ? 'text-blue-600 dark:text-blue-400 font-bold' : 'text-slate-600 dark:text-slate-400'
+                  }`}
                 >
                   {link.name}
                 </Link>
@@ -252,23 +262,23 @@ export default function Navbar() {
           
           {/* Menu Akun Mobile */}
           {isAuthLoading ? (
-             <div className="mt-2 bg-slate-100 animate-pulse w-full h-12 rounded-xl"></div>
+             <div className="mt-2 bg-slate-100 dark:bg-slate-800 animate-pulse w-full h-12 rounded-xl"></div>
           ) : user ? (
-            <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100 flex flex-col gap-2 mt-2">
-              <span className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Menu Akun</span>
+            <div className="bg-slate-50 dark:bg-slate-900 p-4 rounded-2xl border border-slate-100 dark:border-slate-800 flex flex-col gap-2 mt-2 transition-colors">
+              <span className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-2">Menu Akun</span>
               
-              <Link href="/dashboard" onClick={() => setIsMobileMenuOpen(false)} className="text-sm font-bold text-slate-700 py-2">
+              <Link href="/dashboard" onClick={() => setIsMobileMenuOpen(false)} className="text-sm font-bold text-slate-700 dark:text-slate-200 py-2 hover:text-blue-500 transition-colors">
                 Dasbor Peneliti
               </Link>
 
               {isAdmin && (
-                <Link href="/admin" onClick={() => setIsMobileMenuOpen(false)} className="text-sm font-bold text-blue-600 py-2">
+                <Link href="/admin" onClick={() => setIsMobileMenuOpen(false)} className="text-sm font-bold text-blue-600 dark:text-blue-400 py-2 hover:text-blue-500 transition-colors">
                   Dasbor Admin Lab
                 </Link>
               )}
 
               {isSuperadmin && (
-                <Link href="/superadmin" onClick={() => setIsMobileMenuOpen(false)} className="text-sm font-bold text-purple-600 py-2">
+                <Link href="/superadmin" onClick={() => setIsMobileMenuOpen(false)} className="text-sm font-bold text-purple-600 dark:text-purple-400 py-2 hover:text-purple-500 transition-colors">
                   Dasbor Superadmin
                 </Link>
               )}
@@ -276,13 +286,13 @@ export default function Navbar() {
               <button 
                 type="button" 
                 onClick={handleLogout} 
-                className="mt-3 bg-white border border-red-200 text-red-600 text-center px-4 py-2.5 rounded-xl text-sm font-bold shadow-sm cursor-pointer w-full"
+                className="mt-3 bg-white dark:bg-slate-950 border border-red-200 dark:border-red-900/50 text-red-600 dark:text-red-400 text-center px-4 py-2.5 rounded-xl text-sm font-bold shadow-sm hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors w-full cursor-pointer"
               >
                 Keluar
               </button>
             </div>
           ) : (
-            <Link href="/login" onClick={() => setIsMobileMenuOpen(false)} className="mt-2 bg-blue-600 text-white text-center px-4 py-3 rounded-xl text-sm font-bold shadow-sm">
+            <Link href="/login" onClick={() => setIsMobileMenuOpen(false)} className="mt-2 bg-blue-600 hover:bg-blue-700 text-white text-center px-4 py-3 rounded-xl text-sm font-bold shadow-sm transition">
               Masuk / Daftar
             </Link>
           )}

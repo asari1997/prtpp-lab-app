@@ -1,3 +1,4 @@
+// src/app/(protected)/admin/katalog/edit/[id]/page.tsx
 import { createClient } from '../../../../../../lib/supabase/server';
 import { notFound } from 'next/navigation';
 import AlatForm from '../../AlatForm';
@@ -16,10 +17,10 @@ export default async function EditAlatPage({ params }: { params: Promise<{ id: s
   const opsiLokasi = masterData?.filter(d => d.kategori === 'LOKASI_LAB').map(d => d.nilai) || [];
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-12">
+    <div className="max-w-3xl mx-auto px-4 py-12 transition-colors duration-300">
       <div className="mb-8">
-        <h1 className="text-3xl font-extrabold text-slate-800 tracking-tight">Edit Instrumen</h1>
-        <p className="text-slate-500 mt-1">Perbarui informasi untuk {alat.nama_alat}.</p>
+        <h1 className="text-3xl font-extrabold text-slate-800 dark:text-slate-100 tracking-tight transition-colors">Edit Instrumen</h1>
+        <p className="text-slate-500 dark:text-slate-400 mt-1 transition-colors">Perbarui informasi untuk {alat.nama_alat}.</p>
       </div>
       
       {/* Oper props opsi beserta initialData */}

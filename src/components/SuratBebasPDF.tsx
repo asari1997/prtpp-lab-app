@@ -1,21 +1,51 @@
 // src/components/SuratBebasPDF.tsx
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import QRCode from 'qrcode';
 
 interface Props {
+  idPengajuan: string;
   data: {
     nama: string;
+    nim_nik: string;
     instansi: string;
     tanggal_selesai: string;
     nomor_surat?: string;
     jenjang_eksternal?: string;
     program_studi?: string;
+    nama_kepala_lab?: string;
+    nip_kepala_lab?: string;
   };
 }
 
-export default function SuratBebasPDF({ data }: Props) {
+export default function SuratBebasPDF({ idPengajuan, data }: Props) {
   const [isGenerating, setIsGenerating] = useState(false);
+  const [qrImageUrl, setQrImageUrl] = useState<string>('');
+
+  // Generasi QR Code berbasis URL Validasi Publik
+  useEffect(() => {
+    if (!idPengajuan) return;
+
+    const origin = window.location.origin;
+    const verifyUrl = `${origin}/verify/bebas-lab/${idPengajuan}`;
+
+    QRCode.toDataURL(
+      verifyUrl,
+      {
+        width: 180, // Menaikkan resolusi dasar QR Code agar tajam saat dicetak
+        margin: 1,
+        color: {
+          dark: '#000000',
+          light: '#FFFFFF',
+        },
+      },
+      (err, url) => {
+        if (!err) setQrImageUrl(url);
+        else console.error('Gagal men-generate QR Code:', err);
+      }
+    );
+  }, [idPengajuan]);
 
   const handleDownload = async () => {
     setIsGenerating(true);
@@ -24,10 +54,17 @@ export default function SuratBebasPDF({ data }: Props) {
       const element = document.getElementById('surat-area');
       
       const opt = {
-        margin: 0.5, // Margin 0.5 inch (sekitar 1.27 cm)
+        margin: [0.2, 0.5, 0.5, 0.5],
         filename: `Surat_Bebas_Lab_${data.nama.replace(/\s+/g, '_')}.pdf`,
         image: { type: 'jpeg', quality: 1 },
-        html2canvas: { scale: 2, useCORS: true, letterRendering: true }, 
+        // KEMBALIKAN KE SETTINGAN RESOLUSI TINGGI (Scale 4 & anti-aliasing diaktifkan)
+        html2canvas: { 
+          scale: 4, 
+          useCORS: true, 
+          logging: false,
+          letterRendering: true,
+          allowTaint: true
+        }, 
         jsPDF: { unit: 'in', format: 'a4', orientation: 'portrait' }
       };
 
@@ -40,27 +77,14 @@ export default function SuratBebasPDF({ data }: Props) {
     }
   };
 
-  // Logika Auto-Generate Nomor Surat
   const getAutoNomorSurat = (nomorUrut?: string) => {
-    // Gunakan tanggal saat surat di-generate (atau bisa diganti data.tanggal_selesai jika perlu)
     const currentDate = new Date(); 
     const year = currentDate.getFullYear();
-    
-    // Array konversi bulan (0-11) ke format Romawi
     const romanMonths = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
     const currentRomanMonth = romanMonths[currentDate.getMonth()];
     
-    // Skenario 1: Jika DB sudah mengirim format utuh (misal "112/PRTPP/LAB/V/2026")
-    if (nomorUrut && nomorUrut.includes('/')) {
-      return nomorUrut;
-    }
-    
-    // Skenario 2: Jika DB hanya mengirim nomor urut/ID saja (misal "112")
-    if (nomorUrut) {
-      return `${nomorUrut}/PRTPP/LAB/${currentRomanMonth}/${year}`;
-    }
-    
-    // Skenario 3: Fallback jika belum ada nomor urut dari DB (muncul titik-titik untuk ruang kosong)
+    if (nomorUrut && nomorUrut.includes('/')) return nomorUrut;
+    if (nomorUrut) return `${nomorUrut}/PRTPP/LAB/${currentRomanMonth}/${year}`;
     return `.../PRTPP/LAB/${currentRomanMonth}/${year}`;
   };
 
@@ -70,8 +94,8 @@ export default function SuratBebasPDF({ data }: Props) {
     <div>
       <button 
         onClick={handleDownload}
-        disabled={isGenerating}
-        className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3.5 rounded-xl transition shadow-md flex justify-center items-center gap-2 disabled:opacity-50"
+        disabled={isGenerating || !qrImageUrl}
+        className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3.5 rounded-xl transition shadow-md flex justify-center items-center gap-2 disabled:opacity-50 cursor-pointer"
       >
         {isGenerating ? 'Memproses PDF...' : (
           <>
@@ -83,16 +107,17 @@ export default function SuratBebasPDF({ data }: Props) {
         )}
       </button>
 
+      {/* AREA RENDER PDF (Tetap dipertahankan ukuran aslinya agar html2canvas tidak pecah) */}
       <div style={{ position: 'absolute', top: '-9999px', left: '-9999px' }}>
         <div 
           id="surat-area" 
           style={{ 
-            width: '720px', // PERBAIKAN: Diubah dari 800px ke 720px agar pas di A4
-            padding: '20px 30px', // PERBAIKAN: Padding sedikit dikurangi untuk menghemat ruang vertikal
+            width: '720px', // Dikembalikan ke 800px sesuai settingan awal yang terbukti pas dengan scale tinggi
+            padding: '20px 30px', 
             backgroundColor: '#FFFFFF', 
             color: '#000000',
             fontFamily: '"Times New Roman", Times, serif',
-            lineHeight: '1.4' // PERBAIKAN: Spasi baris sedikit dirapatkan
+            lineHeight: '1.35' 
           }}
         >
           
@@ -102,27 +127,27 @@ export default function SuratBebasPDF({ data }: Props) {
               src="https://i.ibb.co.com/9HXZwHbz/brin-191x256.png" 
               alt="Logo BRIN" 
               crossOrigin="anonymous" 
-              style={{ width: '60px', height: 'auto', marginRight: '20px' }} 
+              style={{ width: '50px', height: 'auto', marginRight: '20px' }} 
             />
-            <div style={{ flex: 1, textAlign: 'center', paddingRight: '85px' }}>
-              <h2 style={{ fontSize: '20px', fontWeight: 'bold', margin: '0 0 4px 0', textTransform: 'uppercase' }}>
+            <div style={{ flex: 1, textAlign: 'center', paddingRight: '95px' }}>
+              <h2 style={{ fontSize: '22px', fontWeight: 'bold', margin: '0 0 4px 0', textTransform: 'uppercase' }}>
                 Badan Riset dan Inovasi Nasional
               </h2>
               <h3 style={{ fontSize: '16px', fontWeight: 'bold', margin: '0 0 4px 0', textTransform: 'uppercase' }}>
                 Pusat Riset Teknologi dan Proses Pangan
               </h3>
-              <p style={{ fontSize: '13px', margin: 0 }}>
+              <p style={{ fontSize: '11px', margin: 0 }}>
                 Jalan Jogja-Wonosari Km.31,5, Gading, Playen, Gunungkidul, Daerah Istimewa Yogyakarta
               </p>
-              <p style={{ fontSize: '13px', margin: 0 }}>
+              <p style={{ fontSize: '11px', margin: 0 }}>
                 Email: prtpp@brin.go.id. Telepon: 0274-392570 atau +6281119333622.
               </p>
             </div>
           </div>
 
           {/* JUDUL SURAT */}
-          <div style={{ textAlign: 'center', marginBottom: '30px' }}>
-            <h1 style={{ fontSize: '18px', fontWeight: 'bold', textDecoration: 'underline', margin: '0 0 5px 0', textTransform: 'uppercase' }}>
+          <div style={{ textAlign: 'center', marginBottom: '35px' }}>
+            <h1 style={{ fontSize: '16px', fontWeight: 'bold', textDecoration: 'underline', margin: '0 0 5px 0', textTransform: 'uppercase' }}>
               Surat Keterangan Bebas Laboratorium
             </h1>
             <p style={{ fontSize: '14px', margin: 0 }}>
@@ -136,75 +161,99 @@ export default function SuratBebasPDF({ data }: Props) {
               Kepala Laboratorium Pusat Riset Teknologi dan Proses Pangan (PRTPP) Badan Riset dan Inovasi Nasional, dengan ini menerangkan bahwa:
             </p>
             
-            <table style={{ width: '90%', margin: '0 auto 15px auto', borderCollapse: 'collapse' }}>
+            <table style={{ width: '95%', margin: '0 auto 20px auto', borderCollapse: 'collapse' }}>
               <tbody>
                 <tr>
-                  <td style={{ width: '32%', padding: '4px 0', fontWeight: 'bold' }}>Nama Lengkap</td>
-                  <td style={{ width: '3%', padding: '4px 0' }}>:</td>
-                  <td style={{ width: '65%', padding: '4px 0' }}>{data.nama}</td>
+                  <td style={{ width: '30%', padding: '6px 0', fontWeight: 'bold' }}>Nama Lengkap</td>
+                  <td style={{ width: '3%', padding: '6px 0' }}>:</td>
+                  <td style={{ width: '67%', padding: '6px 0' }}>{data.nama}</td>
                 </tr>
                 <tr>
-                  <td style={{ padding: '4px 0', fontWeight: 'bold' }}>Instansi/Perguruan Tinggi</td>
-                  <td style={{ padding: '4px 0' }}>:</td>
-                  <td style={{ padding: '4px 0' }}>{data.instansi}</td>
+                  <td style={{ width: '30%', padding: '6px 0', fontWeight: 'bold' }}>NIM/NIK</td>
+                  <td style={{ width: '3%', padding: '6px 0' }}>:</td>
+                  <td style={{ width: '67%', padding: '6px 0' }}>{data.nim_nik}</td>
                 </tr>
                 <tr>
-                  <td style={{ padding: '4px 0', fontWeight: 'bold' }}>Fakultas/Program Studi</td>
-                  <td style={{ padding: '4px 0' }}>:</td>
-                  <td style={{ padding: '4px 0' }}>{data.program_studi || 'Kimia'}</td>
+                  <td style={{ padding: '6px 0', fontWeight: 'bold' }}>Instansi/Perguruan Tinggi</td>
+                  <td style={{ padding: '6px 0' }}>:</td>
+                  <td style={{ padding: '6px 0' }}>{data.instansi}</td>
                 </tr>
                 <tr>
-                  <td style={{ padding: '4px 0', fontWeight: 'bold' }}>Jenjang Pendidikan</td>
-                  <td style={{ padding: '4px 0' }}>:</td>
-                  <td style={{ padding: '4px 0' }}>{data.jenjang_eksternal}</td>
+                  <td style={{ padding: '6px 0', fontWeight: 'bold' }}>Fakultas/Program Studi</td>
+                  <td style={{ padding: '6px 0' }}>:</td>
+                  <td style={{ padding: '6px 0' }}>{data.program_studi || 'Kimia'}</td>
                 </tr>
                 <tr>
-                  <td style={{ padding: '4px 0', fontWeight: 'bold' }}>Tanggal Selesai Riset</td>
-                  <td style={{ padding: '4px 0' }}>:</td>
-                  <td style={{ padding: '4px 0' }}>{new Date(data.tanggal_selesai).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}</td>
+                  <td style={{ padding: '6px 0', fontWeight: 'bold' }}>Jenjang Pendidikan</td>
+                  <td style={{ padding: '6px 0' }}>:</td>
+                  <td style={{ padding: '6px 0' }}>{data.jenjang_eksternal}</td>
+                </tr>
+                <tr>
+                  <td style={{ padding: '6px 0', fontWeight: 'bold' }}>Tanggal Selesai Riset</td>
+                  <td style={{ padding: '6px 0' }}>:</td>
+                  <td style={{ padding: '6px 0' }}>{new Date(data.tanggal_selesai).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}</td>
                 </tr>
               </tbody>
             </table>
 
-            <p style={{ marginBottom: '10px' }}>
+            <p style={{ marginBottom: '15px' }}>
               Berdasarkan hasil pengecekan administrasi dan fasilitas laboratorium, nama tersebut di atas dinyatakan <strong>telah menyelesaikan</strong> seluruh rangkaian kegiatan penelitian dan telah memenuhi kewajiban administrasi laboratorium, yang meliputi:
             </p>
 
-            <ol style={{ paddingLeft: '25px', margin: '0 0 15px 0', lineHeight: '1.6' }}>
+            <ol style={{ paddingLeft: '25px', margin: '0 0 20px 0', lineHeight: '1.7' }}>
               <li>Telah membersihkan area kerja dan lemari asam.</li>
               <li>Telah mengembalikan seluruh peralatan ukur dan instrumen laboratorium dalam keadaan baik.</li>
               <li>Telah menangani dan membuang limbah sisa penelitian sesuai standar Keselamatan dan Kesehatan Kerja (K3) PRTPP.</li>
-              <li>Telah menyerahkan salinan data penelitian (<i>logbook</i>) kepada pihak laboratorium.</li>
+              <li>Telah menyerahkan salinan data penelitian dan <i>logbook</i> kepada pihak laboratorium.</li>
             </ol>
 
-            <p>
+            <p style={{ marginTop: '15px' }}>
               Demikian Surat Keterangan Bebas Laboratorium ini diterbitkan untuk dapat dipergunakan sebagaimana mestinya sebagai syarat kelulusan administrasi atau yudisium.
             </p>
           </div>
 
-          {/* TANDA TANGAN */}
-          <div style={{ marginTop: '30px', display: 'flex', justifyContent: 'flex-end' }}>
-            <div style={{ width: '280px', textAlign: 'center' }}>
-              <p style={{ margin: '0 0 5px 0', fontSize: '15px' }}>
-                Gunungkidul, {new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}
-              </p>
-              
-              {/* PERBAIKAN: Margin bawah dihapus agar gambar TTE naik */}
-              <p style={{ margin: '5px 5px 5px 5px', fontSize: '15px' }}>Kepala Laboratorium PRTPP,</p>
-              <br />
+          {/* AREA TANDA TANGAN & QR CODE (Disejajarkan horizontal secara proporsional) */}
+          <div style={{ marginTop: '50px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+            
+            {/* SISI KIRI: Blok QR Code Validasi */}
+            <div style={{ textAlign: 'left', paddingLeft: '10px' }}>
+              {qrImageUrl && (
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                  <img 
+                    src={qrImageUrl} 
+                    alt="QR Code Verifikasi" 
+                    style={{ width: '95px', height: '95px', border: '1px solid #CBD5E1', padding: '2px' }} 
+                  />
+                  <span style={{ fontSize: '9px', color: '#475569', marginTop: '6px', fontStyle: 'italic', fontWeight: 'bold', fontFamily: 'sans-serif' }}>
+                    Pindai untuk Verifikasi Digital
+                  </span>
+                </div>
+              )}
+            </div>
 
+            {/* SISI KANAN: Blok TTE Pejabat */}
+            <div style={{ width: '300px', textAlign: 'center' }}>
+              <p style={{ margin: '0 0 5px 0', fontSize: '15px' }}>
+                Gunungkidul, {new Date(data.tanggal_selesai).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}
+              </p>
+              <p style={{ margin: '5px 0', fontSize: '15px' }}>Kepala Laboratorium PRTPP,</p>
+              <br />
               <img 
                 src="https://i.ibb.co.com/DD6yy5zk/tte-BRIN.png" 
                 alt="Tanda Tangan Kepala Lab"
                 crossOrigin="anonymous"
-                style={{ width: '150px', height: 'auto', margin: '5px auto' }}
+                style={{ width: '140px', height: 'auto', margin: '4px auto' }}
               />
 
+              {/* PERUBAHAN DI SINI: Memanggil data props dengan cadangan teks jika master data kosong */}
               <p style={{ margin: 0, fontWeight: 'bold', textDecoration: 'underline', fontSize: '15px' }}>
-                Dr. Eng. Admin PRTPP Lab, M.Sc.
+                {data.nama_kepala_lab || "Wahyu Anggo Rizal S.T., M.Eng."}
               </p>
-              <p style={{ margin: 0, fontSize: '14px' }}>NIP. 19801231 200501 1 001</p>
+              <p style={{ margin: 0, fontSize: '14px' }}>
+                NIP. {data.nip_kepala_lab || "19860913 200912 1 004"}
+              </p>
             </div>
+
           </div>
           
         </div>

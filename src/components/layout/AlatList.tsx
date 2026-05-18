@@ -24,7 +24,6 @@ export default function AlatList({ initialData, opsiKategori, opsiLokasi }: Alat
   }, [activeKategori, activeLokasi, searchQ]);
 
   const filteredData = initialData.filter(alat => {
-    // Cari di nama dan juga deskripsi
     const matchSearch = alat.nama_alat?.toLowerCase().includes(searchQ) || 
                         (alat.spesifikasi?.desc || '').toLowerCase().includes(searchQ);
     const matchKategori = activeKategori === 'Semua' || alat.kategori === activeKategori;
@@ -46,8 +45,10 @@ export default function AlatList({ initialData, opsiKategori, opsiLokasi }: Alat
         <div className="hidden md:flex gap-2 overflow-x-auto w-full md:w-auto hide-scrollbar">
           <button
             onClick={() => setActiveKategori('Semua')}
-            className={`whitespace-nowrap px-5 py-2.5 rounded-full text-sm font-bold transition-all ${
-              activeKategori === 'Semua' ? 'bg-slate-800 text-white shadow-md' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+            className={`whitespace-nowrap px-5 py-2.5 rounded-full text-sm font-bold transition-all duration-300 ${
+              activeKategori === 'Semua' 
+                ? 'bg-slate-800 dark:bg-slate-200 text-white dark:text-slate-900 shadow-md' 
+                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
             }`}
           >
             Semua Instrumen
@@ -56,8 +57,10 @@ export default function AlatList({ initialData, opsiKategori, opsiLokasi }: Alat
             <button
               key={kat}
               onClick={() => setActiveKategori(kat)}
-              className={`whitespace-nowrap px-5 py-2.5 rounded-full text-sm font-bold transition-all ${
-                activeKategori === kat ? 'bg-blue-600 text-white shadow-md' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+              className={`whitespace-nowrap px-5 py-2.5 rounded-full text-sm font-bold transition-all duration-300 ${
+                activeKategori === kat 
+                  ? 'bg-blue-600 dark:bg-blue-500 text-white shadow-md' 
+                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
               }`}
             >
               {kat}
@@ -70,7 +73,7 @@ export default function AlatList({ initialData, opsiKategori, opsiLokasi }: Alat
           <select
             value={activeKategori}
             onChange={(e) => setActiveKategori(e.target.value)}
-            className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none cursor-pointer appearance-none shadow-sm"
+            className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none cursor-pointer appearance-none shadow-sm transition-colors duration-300"
             style={{ backgroundImage: `url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e")`, backgroundPosition: `right 0.5rem center`, backgroundRepeat: `no-repeat`, backgroundSize: `1.5em 1.5em`, paddingRight: `2.5rem` }}
           >
             <option value="Semua">Semua Kategori Instrumen</option>
@@ -85,7 +88,7 @@ export default function AlatList({ initialData, opsiKategori, opsiLokasi }: Alat
           <select
             value={activeLokasi}
             onChange={(e) => setActiveLokasi(e.target.value)}
-            className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none cursor-pointer appearance-none shadow-sm"
+            className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none cursor-pointer appearance-none shadow-sm transition-colors duration-300"
             style={{ backgroundImage: `url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e")`, backgroundPosition: `right 0.5rem center`, backgroundRepeat: `no-repeat`, backgroundSize: `1.5em 1.5em`, paddingRight: `2.5rem` }}
           >
             <option value="">Semua Lokasi Lab</option>
@@ -101,13 +104,13 @@ export default function AlatList({ initialData, opsiKategori, opsiLokasi }: Alat
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {visibleData.map(alat => (
-              <Link key={alat.id} href={`/katalog/${alat.id}`} className="group bg-white rounded-3xl border border-slate-100 overflow-hidden shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col h-full">
+              <Link key={alat.id} href={`/katalog/${alat.id}`} className="group bg-white dark:bg-slate-900 rounded-3xl border border-slate-100 dark:border-slate-800 overflow-hidden shadow-sm hover:shadow-xl dark:hover:shadow-blue-900/20 transition-all duration-300 flex flex-col h-full">
                 {/* Gambar Alat */}
-                <div className="h-48 bg-slate-100 relative overflow-hidden shrink-0">
+                <div className="h-48 bg-slate-100 dark:bg-slate-800 relative overflow-hidden shrink-0 transition-colors duration-300">
                   {alat.spesifikasi?.gambar ? (
                     <img src={alat.spesifikasi.gambar} alt={alat.nama_alat} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
                   ) : (
-                    <div className="w-full h-full flex items-center justify-center text-slate-300">
+                    <div className="w-full h-full flex items-center justify-center text-slate-300 dark:text-slate-600">
                       <svg className="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
                     </div>
                   )}
@@ -125,46 +128,46 @@ export default function AlatList({ initialData, opsiKategori, opsiLokasi }: Alat
                 {/* Info Alat */}
                 <div className="p-6 flex flex-col flex-1">
                   <div className="mb-1">
-                    <h3 className="text-lg font-extrabold text-slate-800 line-clamp-2 leading-tight group-hover:text-blue-600 transition-colors">
+                    <h3 className="text-lg font-extrabold text-slate-800 dark:text-slate-100 line-clamp-2 leading-tight group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
                       {alat.nama_alat}
                     </h3>
                   </div>
                   
-                  <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-3">
+                  <p className="text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-3 transition-colors">
                     {alat.kategori}
                   </p>
 
-                  {/* Deskripsi dengan Line Clamp (Maksimal 3 Baris) */}
+                  {/* Deskripsi */}
                   {alat.spesifikasi?.desc && (
-                    <p className="text-sm text-slate-500 leading-relaxed line-clamp-3 mb-4">
+                    <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed line-clamp-3 mb-4 transition-colors">
                       {alat.spesifikasi.desc}
                     </p>
                   )}
                   
-                  {/* Highlight Spek Kunci - SEKARANG SEJAJAR HORIZONTAL */}
+                  {/* Highlight Spek Kunci */}
                   {alat.spesifikasi?.spekKunci?.label && (
-                    <div className="bg-blue-50/70 rounded-xl px-4 py-2.5 mb-4 mt-auto border border-blue-100 flex justify-between items-center gap-3">
-                      <span className="text-[10px] font-bold text-blue-600 uppercase tracking-wider truncate">
+                    <div className="bg-blue-50/70 dark:bg-blue-900/20 rounded-xl px-4 py-2.5 mb-4 mt-auto border border-blue-100 dark:border-blue-900/50 flex justify-between items-center gap-3 transition-colors">
+                      <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider truncate">
                         {alat.spesifikasi.spekKunci.label}
                       </span>
-                      <span className="text-sm font-extrabold text-slate-800 text-right whitespace-nowrap">
+                      <span className="text-sm font-extrabold text-slate-800 dark:text-slate-200 text-right whitespace-nowrap">
                         {alat.spesifikasi.spekKunci.value}
                       </span>
                     </div>
                   )}
 
-                  {/* Lokasi & CTA (Sejajar Satu Baris) */}
-                  <div className={`pt-4 flex items-center justify-between gap-3 border-t border-slate-100 ${!alat.spesifikasi?.spekKunci?.label ? 'mt-auto' : ''}`}>
+                  {/* Lokasi & CTA */}
+                  <div className={`pt-4 flex items-center justify-between gap-3 border-t border-slate-100 dark:border-slate-800 transition-colors ${!alat.spesifikasi?.spekKunci?.label ? 'mt-auto' : ''}`}>
                     <div className="flex items-center gap-1.5 overflow-hidden">
-                      <svg className="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
-                      <span className="text-xs font-bold text-slate-500 truncate">{alat.lokasi}</span>
+                      <svg className="w-4 h-4 text-slate-400 dark:text-slate-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                      <span className="text-xs font-bold text-slate-500 dark:text-slate-400 truncate">{alat.lokasi}</span>
                     </div>
                     
                     {/* Visual Button */}
                     <div className={`shrink-0 px-3 py-1.5 rounded-lg text-[11px] font-extrabold uppercase tracking-wide transition-all duration-300 ${
                       alat.status_operasional === 'Tersedia' 
-                        ? 'bg-blue-50 text-blue-600 group-hover:bg-blue-600 group-hover:text-white' 
-                        : 'bg-slate-50 text-slate-400'
+                        ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 group-hover:bg-blue-600 group-hover:text-white dark:group-hover:bg-blue-500 dark:group-hover:text-white' 
+                        : 'bg-slate-50 dark:bg-slate-800 text-slate-400 dark:text-slate-500'
                     }`}>
                       {alat.status_operasional === 'Tersedia' ? 'Reservasi' : 'Detail'}
                     </div>
@@ -179,7 +182,7 @@ export default function AlatList({ initialData, opsiKategori, opsiLokasi }: Alat
             <div className="mt-12 flex justify-center">
               <button
                 onClick={() => setVisibleCount(prev => prev + 9)}
-                className="bg-white border-2 border-slate-200 text-slate-600 hover:border-blue-600 hover:text-blue-600 px-8 py-3.5 rounded-full text-sm font-bold transition-all flex items-center gap-2 shadow-sm"
+                className="bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-blue-600 dark:hover:border-blue-500 hover:text-blue-600 dark:hover:text-blue-400 px-8 py-3.5 rounded-full text-sm font-bold transition-all duration-300 flex items-center gap-2 shadow-sm"
               >
                 Tampilkan Lebih Banyak
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M19 9l-7 7-7-7"></path></svg>
@@ -188,10 +191,10 @@ export default function AlatList({ initialData, opsiKategori, opsiLokasi }: Alat
           )}
         </>
       ) : (
-        <div className="py-20 text-center bg-white rounded-3xl border border-dashed border-slate-300">
+        <div className="py-20 text-center bg-white dark:bg-slate-900 rounded-3xl border border-dashed border-slate-300 dark:border-slate-800 transition-colors duration-300">
           <span className="text-4xl mb-4 block">🧪</span>
-          <p className="text-slate-500 font-bold text-lg">Instrumen Kosong</p>
-          <p className="text-slate-400 text-sm mt-1">Belum ada instrumen untuk filter yang dipilih.</p>
+          <p className="text-slate-500 dark:text-slate-400 font-bold text-lg">Instrumen Kosong</p>
+          <p className="text-slate-400 dark:text-slate-500 text-sm mt-1">Belum ada instrumen untuk filter yang dipilih.</p>
         </div>
       )}
     </div>

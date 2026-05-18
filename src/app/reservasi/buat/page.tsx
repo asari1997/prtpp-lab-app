@@ -28,31 +28,31 @@ export default async function BuatReservasiPage({
   const profil = profileRes.data;
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-12 pb-32">
+    <div className="max-w-4xl mx-auto px-4 py-12 pb-32 transition-colors duration-300">
       <div className="mb-8">
-        <h1 className="text-3xl font-black text-slate-800 tracking-tight">Finalisasi Reservasi</h1>
-        <p className="text-slate-500 mt-1 font-medium">Lengkapi rincian waktu dan tujuan penggunaan instrumen.</p>
+        <h1 className="text-3xl font-black text-slate-800 dark:text-slate-100 tracking-tight transition-colors">Finalisasi Reservasi</h1>
+        <p className="text-slate-500 dark:text-slate-400 mt-1 font-medium transition-colors">Lengkapi rincian waktu dan tujuan penggunaan instrumen.</p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Ringkasan Instrumen */}
+        {/* Ringkasan Instrumen & Identitas */}
         <div className="lg:col-span-1 space-y-4">
-          <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm">
-            <p className="text-[10px] font-black text-blue-600 uppercase tracking-widest mb-2">Instrumen Pilihan</p>
-            <h3 className="font-bold text-slate-800 leading-tight mb-4">{alat.nama_alat}</h3>
-            <div className="aspect-video bg-slate-50 rounded-xl overflow-hidden mb-4 border border-slate-100">
+          <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm transition-colors duration-300">
+            <p className="text-[10px] font-black text-blue-600 dark:text-blue-400 uppercase tracking-widest mb-2 transition-colors">Instrumen Pilihan</p>
+            <h3 className="font-bold text-slate-800 dark:text-slate-100 leading-tight mb-4 transition-colors">{alat.nama_alat}</h3>
+            <div className="aspect-video bg-slate-50 dark:bg-slate-950 rounded-xl overflow-hidden mb-4 border border-slate-100 dark:border-slate-800 transition-colors">
               {alat.spesifikasi?.gambar && <img src={alat.spesifikasi.gambar} className="w-full h-full object-cover" />}
             </div>
-            <div className="text-[11px] text-slate-500 space-y-1">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 space-y-1 transition-colors">
               <p>📍 {alat.lokasi}</p>
               <p>🏷️ {alat.kategori}</p>
             </div>
           </div>
 
-          <div className="bg-slate-800 p-6 rounded-3xl text-white shadow-lg shadow-slate-200">
-            <p className="text-[10px] font-black opacity-60 uppercase tracking-widest mb-1">Identitas Pemohon</p>
-            <p className="font-bold text-sm">{profil?.nama_lengkap}</p>
-            <p className="text-[11px] opacity-70">{profil?.tipe_user} • {profil?.instansi}</p>
+          <div className="bg-slate-800 dark:bg-slate-950 p-6 rounded-3xl text-white border border-transparent dark:border-slate-800 shadow-lg dark:shadow-none transition-colors duration-300">
+            <p className="text-[10px] font-black opacity-60 dark:text-slate-500 uppercase tracking-widest mb-1 transition-colors">Identitas Pemohon</p>
+            <p className="font-bold text-sm dark:text-slate-200 transition-colors">{profil?.nama_lengkap}</p>
+            <p className="text-[11px] opacity-70 dark:text-slate-400 transition-colors">{profil?.tipe_user} • {profil?.instansi}</p>
           </div>
         </div>
 

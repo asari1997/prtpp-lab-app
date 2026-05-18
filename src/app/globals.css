@@ -1,35 +1,78 @@
 /* src/app/globals.css */
 
-/* Memuat Tailwind CSS v4 */
 @import "tailwindcss";
 
-/* * KITA KUNCI TEMA TERANG (LIGHT MODE) DI SINI 
- * Menggunakan warna slate yang lembut agar lebih modern dan tidak membuat mata sakit 
- */
+/* PERBAIKAN: Gunakan @custom-variant untuk Tailwind v4 stabil */
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  --background: #f8fafc; /* Setara dengan bg-slate-50 */
-  --foreground: #0f172a; /* Setara dengan text-slate-900 */
+  --background: #f8fafc; 
+  --foreground: #0f172a; 
+}
+
+.dark {
+  --background: #020617; 
+  --foreground: #f1f5f9; 
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
 }
-
-/* * PERHATIAN: 
- * Blok @media (prefers-color-scheme: dark) sengaja DIHAPUS 
- * agar web tidak lagi berubah menjadi hitam secara otomatis.
- */
 
 body {
   background: var(--background);
   color: var(--foreground);
-  /* Font akan otomatis mengikuti Inter dari layout.tsx kita sebelumnya */
+  transition: background-color 0.3s ease, color 0.3s ease; 
 }
 
-/* Utilitas kustom untuk menyembunyikan scrollbar di area filter namun tetap bisa digeser */
+/* src/app/globals.css */
+
+/* ========================================================
+   PERBAIKAN AMAN: Responsive Tabel Menggunakan Utility Class
+   ======================================================== */
+
+/* Kita buat kelas utilitas khusus agar tidak merusak tag p, span, a, dan tr global aplikasi */
+.tabel-responsif {
+  display: block;
+  overflow-x: auto;
+  width: 100%;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Aturan ini HANYA berlaku untuk tabel yang berada di dalam kontainer .tabel-responsif */
+.tabel-responsif table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.tabel-responsif tr {
+  display: table-row;
+}
+
+.tabel-responsif th,
+.tabel-responsif td {
+  display: table-cell;
+  white-space: nowrap; /* Teks kolom tabel tetap lurus memanjang mendorong scroll */
+  padding: 12px 16px;
+}
+
+/* Kustomisasi scrollbar tipis khusus untuk komponen tabel responsif */
+.tabel-responsif::-webkit-scrollbar {
+  height: 6px; 
+}
+.tabel-responsif::-webkit-scrollbar-track {
+  background: transparent;
+}
+.tabel-responsif::-webkit-scrollbar-thumb {
+  background: #cbd5e1; 
+  border-radius: 9999px;
+}
+.dark .tabel-responsif::-webkit-scrollbar-thumb {
+  background: #334155; 
+}
+/* ======================================================== */
+
 .scrollbar-hide::-webkit-scrollbar {
   display: none;
 }

@@ -89,13 +89,13 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center p-4 bg-slate-50 relative">
-      <div className="w-full max-w-md bg-white rounded-3xl shadow-xl border border-slate-100 p-8">
+    <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center p-4 bg-slate-50 dark:bg-slate-950 relative transition-colors duration-300">
+      <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl shadow-xl border border-slate-100 dark:border-slate-800 p-8 transition-colors duration-300">
         
         {/* Header */}
         <div className="text-center mb-8">
-          <h1 className="text-2xl font-extrabold text-slate-800 tracking-tight">Selamat Datang</h1>
-          <p className="text-sm text-slate-500 mt-2">
+          <h1 className="text-2xl font-extrabold text-slate-800 dark:text-slate-100 tracking-tight transition-colors">Selamat Datang</h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-2 transition-colors">
             Masuk ke sistem informasi PRTPP Lab
           </p>
         </div>
@@ -105,14 +105,14 @@ export default function LoginPage() {
           
           {/* Pesan Error Login */}
           {errorMessage && (
-            <div className="p-3 bg-red-50 text-red-600 text-sm font-bold rounded-xl border border-red-100 text-center animate-in fade-in zoom-in duration-300">
+            <div className="p-3 bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 text-sm font-bold rounded-xl border border-red-100 dark:border-red-900/50 text-center animate-in fade-in zoom-in duration-300 transition-colors">
               {errorMessage}
             </div>
           )}
           
           {/* Input Email */}
           <div>
-            <label className="block text-sm font-bold text-slate-700 mb-1">Email</label>
+            <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1 transition-colors">Email</label>
             <div className="relative">
               <input 
                 type="email" 
@@ -121,9 +121,9 @@ export default function LoginPage() {
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 placeholder="Masukkan email Anda" 
-                className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition bg-slate-50 focus:bg-white text-sm"
+                className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-colors duration-300 bg-slate-50 dark:bg-slate-950 focus:bg-white dark:focus:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-sm"
               />
-              <svg className="w-5 h-5 text-slate-400 absolute left-3 top-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-5 h-5 text-slate-400 dark:text-slate-500 absolute left-3 top-3.5 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 12a4 4 0 10-8 0 4 4 0 008 0zm0 0v1.5a2.5 2.5 0 005 0V12a9 9 0 10-9 9m4.5-1.206a8.959 8.959 0 01-4.5 1.207"></path>
               </svg>
             </div>
@@ -132,15 +132,15 @@ export default function LoginPage() {
           {/* Input Password */}
           <div>
             <div className="flex justify-between items-center mb-1">
-              <label className="block text-sm font-bold text-slate-700">Kata Sandi</label>
-              {/* PERUBAHAN: Tombol Lupa Sandi memicu Modal */}
+              <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 transition-colors">Kata Sandi</label>
+              {/* Tombol Lupa Sandi memicu Modal */}
               <button 
                 type="button" 
                 onClick={() => {
                   setIsForgotModalOpen(true);
                   setForgotMessage({ text: '', type: '' });
                 }}
-                className="text-xs font-semibold text-blue-600 hover:text-blue-800 transition-colors cursor-pointer"
+                className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 transition-colors cursor-pointer"
               >
                 Lupa sandi?
               </button>
@@ -153,9 +153,9 @@ export default function LoginPage() {
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 placeholder="••••••••" 
-                className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition bg-slate-50 focus:bg-white text-sm"
+                className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-colors duration-300 bg-slate-50 dark:bg-slate-950 focus:bg-white dark:focus:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-sm"
               />
-              <svg className="w-5 h-5 text-slate-400 absolute left-3 top-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-5 h-5 text-slate-400 dark:text-slate-500 absolute left-3 top-3.5 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path>
               </svg>
             </div>
@@ -165,7 +165,7 @@ export default function LoginPage() {
           <button 
             type="submit" 
             disabled={isLoading}
-            className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl transition shadow-md hover:shadow-lg disabled:opacity-70 flex justify-center items-center"
+            className="w-full bg-blue-600 dark:bg-blue-600 hover:bg-blue-700 dark:hover:bg-blue-500 text-white font-bold py-3 rounded-xl transition-all shadow-md hover:shadow-lg disabled:opacity-70 flex justify-center items-center"
           >
             {isLoading ? (
               <svg className="animate-spin h-5 w-5 text-white" viewBox="0 0 24 24">
@@ -176,9 +176,9 @@ export default function LoginPage() {
           </button>
         </form>
 
-        <div className="mt-8 text-center text-sm text-slate-500">
+        <div className="mt-8 text-center text-sm text-slate-500 dark:text-slate-400 transition-colors">
           Belum memiliki akun?{' '}
-          <Link href="/register" className="font-bold text-blue-600 hover:underline">
+          <Link href="/register" className="font-bold text-blue-600 dark:text-blue-400 hover:underline transition-colors">
             Daftar Sekarang
           </Link>
         </div>
@@ -188,18 +188,20 @@ export default function LoginPage() {
       {/* MODAL LUPA PASSWORD */}
       {/* ========================================== */}
       {isForgotModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-3xl shadow-2xl p-8 max-w-sm w-full animate-in fade-in zoom-in duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 dark:bg-slate-950/80 backdrop-blur-sm p-4 transition-colors">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl p-8 max-w-sm w-full animate-in fade-in zoom-in duration-200 border border-slate-100 dark:border-slate-800">
             
-            <h3 className="text-xl font-extrabold text-slate-800 mb-2">Lupa Kata Sandi?</h3>
-            <p className="text-sm text-slate-500 mb-6 leading-relaxed">
+            <h3 className="text-xl font-extrabold text-slate-800 dark:text-slate-100 mb-2 transition-colors">Lupa Kata Sandi?</h3>
+            <p className="text-sm text-slate-500 dark:text-slate-400 mb-6 leading-relaxed transition-colors">
               Masukkan alamat email yang terdaftar. Kami akan mengirimkan tautan untuk mengatur ulang kata sandi Anda.
             </p>
 
             {/* Pesan Status Reset */}
             {forgotMessage.text && (
-              <div className={`p-3 mb-5 text-sm font-bold rounded-xl border ${
-                forgotMessage.type === 'success' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-red-50 text-red-600 border-red-200'
+              <div className={`p-3 mb-5 text-sm font-bold rounded-xl border transition-colors ${
+                forgotMessage.type === 'success' 
+                  ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/50' 
+                  : 'bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 border-red-200 dark:border-red-900/50'
               }`}>
                 {forgotMessage.text}
               </div>
@@ -213,7 +215,7 @@ export default function LoginPage() {
                   onChange={(e) => setForgotEmail(e.target.value)}
                   required
                   placeholder="email@instansi.ac.id" 
-                  className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-500 outline-none bg-slate-50 focus:bg-white text-sm"
+                  className="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-blue-500 outline-none bg-slate-50 dark:bg-slate-950 focus:bg-white dark:focus:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-sm transition-colors duration-300"
                 />
               </div>
 
@@ -221,14 +223,14 @@ export default function LoginPage() {
                 <button 
                   type="button" 
                   onClick={() => setIsForgotModalOpen(false)}
-                  className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-3 rounded-xl transition"
+                  className="flex-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold py-3 rounded-xl transition-colors"
                 >
                   Batal
                 </button>
                 <button 
                   type="submit" 
                   disabled={isForgotLoading || forgotEmail === ''}
-                  className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl transition disabled:opacity-70 flex justify-center items-center"
+                  className="flex-1 bg-blue-600 dark:bg-blue-600 hover:bg-blue-700 dark:hover:bg-blue-500 text-white font-bold py-3 rounded-xl transition-all disabled:opacity-70 flex justify-center items-center"
                 >
                   {isForgotLoading ? 'Mengirim...' : 'Kirim Tautan'}
                 </button>

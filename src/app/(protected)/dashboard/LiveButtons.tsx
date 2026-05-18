@@ -48,14 +48,14 @@ export default function LiveButtons({ id, status, mulaiRencana, selesaiRencana, 
       {status === 'Disetujui' && (
         <div className="mt-3">
           {!isAllowedToStart ? (
-            <div className="bg-slate-50 border border-slate-200 text-slate-400 text-[11px] font-bold py-2.5 rounded-xl text-center italic">
+            <div className="bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-500 text-[11px] font-bold py-2.5 rounded-xl text-center italic transition-colors duration-300">
               Tombol aktif {toleranceMinutes} menit sebelum jadwal
             </div>
           ) : (
             <button 
               onClick={handleActionMulai}
               disabled={isPending}
-              className="w-full bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold py-2.5 rounded-xl transition flex justify-center items-center gap-2 shadow-sm disabled:opacity-70 cursor-pointer"
+              className="w-full bg-indigo-600 dark:bg-indigo-600 hover:bg-indigo-700 dark:hover:bg-indigo-500 text-white text-sm font-bold py-2.5 rounded-xl transition-all flex justify-center items-center gap-2 shadow-sm disabled:opacity-50 cursor-pointer"
             >
               {isPending ? 'Memproses...' : '▶ Mulai Gunakan Alat'}
             </button>
@@ -67,9 +67,9 @@ export default function LiveButtons({ id, status, mulaiRencana, selesaiRencana, 
         <button 
           onClick={handleSelesaiClick}
           disabled={isPending}
-          className="w-full mt-3 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold py-2.5 rounded-xl transition flex justify-center items-center gap-2 shadow-sm disabled:opacity-70 animate-pulse hover:animate-none cursor-pointer"
+          className="w-full mt-3 bg-emerald-600 dark:bg-emerald-600 hover:bg-emerald-700 dark:hover:bg-emerald-500 text-white text-sm font-bold py-2.5 rounded-xl transition-all flex justify-center items-center gap-2 shadow-sm disabled:opacity-50 animate-pulse hover:animate-none cursor-pointer"
         >
-          ⏹ Selesai & Isi Logbook
+          Imbangi Langkah Akhir: Selesai & Isi Logbook
         </button>
       )}
 

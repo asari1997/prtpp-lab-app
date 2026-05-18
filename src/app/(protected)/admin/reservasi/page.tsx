@@ -30,7 +30,6 @@ export default async function AdminReservasiPage() {
     `)
     .order('created_at', { ascending: false });
 
-  // PENDETEKSI ERROR: Ini akan memunculkan tulisan merah di Terminal/CMD VS Code Anda!
   if (error) {
     console.error("🚨 ERROR SUPABASE RESERVASI:", error.message);
   }
@@ -40,8 +39,6 @@ export default async function AdminReservasiPage() {
   // ====================================================================
   // LOGIKA PENGURUTAN KUSTOM (CUSTOM SORTING) YANG AMAN
   // ====================================================================
-  // Gunakan [...reservasi] (Spread Operator) untuk menduplikasi array 
-  // agar tidak memodifikasi data asli dari Supabase yang bersifat Read-Only.
   const reservasiTersortir = [...reservasi].sort((a, b) => {
     const bobotA = a.status_reservasi === 'Menunggu Persetujuan' ? 0 : 1;
     const bobotB = b.status_reservasi === 'Menunggu Persetujuan' ? 0 : 1;
@@ -50,7 +47,6 @@ export default async function AdminReservasiPage() {
       return bobotA - bobotB;
     }
 
-    // Pastikan menangani nilai null jika waktu_mulai belum diisi
     const waktuA = a.waktu_mulai_rencana ? new Date(a.waktu_mulai_rencana).getTime() : 0;
     const waktuB = b.waktu_mulai_rencana ? new Date(b.waktu_mulai_rencana).getTime() : 0;
     return waktuB - waktuA; 
@@ -72,44 +68,48 @@ export default async function AdminReservasiPage() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-10">
+    <div className="max-w-7xl mx-auto px-4 py-10 transition-colors duration-300">
       
-      <Link href="/admin" className="text-sm font-bold text-blue-600 hover:underline mb-6 inline-block">
+      <Link href="/admin" className="text-sm font-bold text-blue-600 dark:text-blue-400 hover:underline mb-6 inline-block transition-colors">
         &larr; Kembali ke Pusat Admin
       </Link>
 
       <div className="flex justify-between items-end mb-8">
         <div>
-          <h1 className="text-3xl font-extrabold text-slate-800 tracking-tight">Manajemen Reservasi</h1>
-          <p className="text-slate-500">Tinjau dan setujui pengajuan alat dari peneliti secara real-time.</p>
+          <h1 className="text-3xl font-extrabold text-slate-800 dark:text-slate-100 tracking-tight transition-colors">Manajemen Reservasi</h1>
+          <p className="text-slate-500 dark:text-slate-400 transition-colors">Tinjau dan setujui pengajuan alat dari peneliti secara real-time.</p>
         </div>
       </div>
 
       {reservasiTersortir.length > 0 ? (
-        <div className="overflow-x-auto bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="overflow-x-auto bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden transition-colors duration-300">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-200">
-                <th className="p-5 text-xs font-bold text-slate-400 uppercase tracking-wider">Peneliti</th>
-                <th className="p-5 text-xs font-bold text-slate-400 uppercase tracking-wider">Instrumen</th>
-                <th className="p-5 text-xs font-bold text-slate-400 uppercase tracking-wider">Jadwal Rencana</th>
-                <th className="p-5 text-xs font-bold text-slate-400 uppercase tracking-wider">Status</th>
-                <th className="p-5 text-xs font-bold text-slate-400 uppercase tracking-wider text-center">Aksi</th>
+              <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 transition-colors">
+                <th className="p-5 text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider transition-colors">Peneliti</th>
+                <th className="p-5 text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider transition-colors">Instrumen</th>
+                <th className="p-5 text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider transition-colors">Jadwal Rencana</th>
+                <th className="p-5 text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider transition-colors">Status</th>
+                <th className="p-5 text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider text-center transition-colors">Aksi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800 transition-colors">
               {reservasiTersortir.map((item: any) => (
                 <tr 
                   key={item.id} 
-                  className={`transition ${item.status_reservasi === 'Menunggu Persetujuan' ? 'bg-amber-50/30 hover:bg-amber-50/60' : 'hover:bg-slate-50/50'}`}
+                  className={`transition-colors duration-300 ${
+                    item.status_reservasi === 'Menunggu Persetujuan' 
+                      ? 'bg-amber-50/30 dark:bg-amber-900/10 hover:bg-amber-50/60 dark:hover:bg-amber-900/20' 
+                      : 'hover:bg-slate-50/50 dark:hover:bg-slate-800/30'
+                  }`}
                 >
                   <td className="p-5">
-                    <p className="font-bold text-slate-800">{item.profiles?.nama_lengkap}</p>
-                    <p className="text-[10px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded inline-block mt-1">
+                    <p className="font-bold text-slate-800 dark:text-slate-100 transition-colors">{item.profiles?.nama_lengkap}</p>
+                    <p className="text-[10px] font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/30 px-2 py-0.5 rounded inline-block mt-1 transition-colors">
                       {item.profiles?.instansi}
                     </p>
                   </td>
-                  <td className="p-5 font-medium text-slate-700">
+                  <td className="p-5 font-medium text-slate-700 dark:text-slate-300 transition-colors">
                     {item.katalog_alat?.nama_alat}
                   </td>
                   <td className="p-5">
@@ -117,8 +117,8 @@ export default async function AdminReservasiPage() {
                       const { tanggal, rentangWaktu } = formatTglLengkap(item.waktu_mulai_rencana, item.waktu_selesai_rencana);
                       return (
                         <div className="flex flex-col">
-                          <span className="text-sm font-bold text-slate-700">{tanggal}</span>
-                          <span className="text-[11px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md inline-block w-fit mt-1">
+                          <span className="text-sm font-bold text-slate-700 dark:text-slate-300 transition-colors">{tanggal}</span>
+                          <span className="text-[11px] font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/30 px-2 py-0.5 rounded-md inline-block w-fit mt-1 transition-colors">
                             {rentangWaktu}
                           </span>
                         </div>
@@ -126,38 +126,38 @@ export default async function AdminReservasiPage() {
                     })()}
                   </td>
 
-                  {/* KOLOM STATUS: Sekarang menampilkan info jika tertahan di Host */}
+                  {/* KOLOM STATUS */}
                   <td className="p-5">
                     {item.persetujuan_host === 'Menunggu' ? (
-                      <span className="flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold border bg-amber-50 text-amber-700 border-amber-200">
+                      <span className="flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold border bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-900/50 w-max transition-colors">
                         <span className="animate-pulse">⏳</span> Menunggu ACC Host
                       </span>
                     ) : (
-                      <span className={`px-3 py-1 rounded-full text-[10px] font-bold border inline-block ${
-                        item.status_reservasi === 'Menunggu Persetujuan' ? 'bg-amber-100 text-amber-700 border-amber-200' : 
-                        item.status_reservasi === 'Disetujui' ? 'bg-blue-50 text-blue-600 border-blue-200' : 
-                        item.status_reservasi === 'Sedang Berjalan' ? 'bg-indigo-50 text-indigo-600 border-indigo-200' :
-                        item.status_reservasi === 'Selesai' ? 'bg-green-50 text-green-600 border-green-200' : 
-                        item.status_reservasi === 'Ditolak' ? 'bg-red-50 text-red-600 border-red-200' : 
-                        'bg-slate-100 text-slate-500 border-slate-200'
+                      <span className={`px-3 py-1 rounded-full text-[10px] font-bold border inline-block transition-colors ${
+                        item.status_reservasi === 'Menunggu Persetujuan' ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-900/50' : 
+                        item.status_reservasi === 'Disetujui' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-900/50' : 
+                        item.status_reservasi === 'Sedang Berjalan' ? 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 border-indigo-200 dark:border-indigo-900/50' :
+                        item.status_reservasi === 'Selesai' ? 'bg-green-50 dark:bg-green-900/30 text-green-600 dark:text-green-400 border-green-200 dark:border-green-900/50' : 
+                        item.status_reservasi === 'Ditolak' ? 'bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 border-red-200 dark:border-red-900/50' : 
+                        'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700'
                       }`}>
                         {item.status_reservasi}
                       </span>
                     )}
                   </td>
 
-                  {/* KOLOM AKSI: Dikunci jika Host belum setuju */}
+                  {/* KOLOM AKSI */}
                   <td className="p-5 text-center">
                     {item.persetujuan_host === 'Menunggu' ? (
                       <div className="flex flex-col items-center">
-                        <span className="text-[10px] font-bold text-slate-400 uppercase italic">Tertahan di Host</span>
-                        <span className="text-[9px] text-slate-400">Menunggu Validasi Peneliti Internal</span>
+                        <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase italic transition-colors">Tertahan di Host</span>
+                        <span className="text-[9px] text-slate-400 dark:text-slate-500 transition-colors">Menunggu Validasi Peneliti Internal</span>
                       </div>
                     ) : item.status_reservasi === 'Menunggu Persetujuan' ? (
                       <ActionButtons reservasiId={item.id} />
                     ) : (
                       <div className="text-center">
-                        <span className="text-[10px] font-bold text-slate-400 uppercase">Selesai Diproses</span>
+                        <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase transition-colors">Selesai Diproses</span>
                       </div>
                     )}
                   </td>
@@ -167,8 +167,8 @@ export default async function AdminReservasiPage() {
           </table>
         </div>
       ) : (
-        <div className="text-center py-20 bg-white rounded-3xl border border-dashed border-slate-300">
-          <p className="text-slate-500 font-medium">Belum ada antrean reservasi masuk.</p>
+        <div className="text-center py-20 bg-white dark:bg-slate-900 rounded-3xl border border-dashed border-slate-300 dark:border-slate-800 transition-colors duration-300">
+          <p className="text-slate-500 dark:text-slate-400 font-medium transition-colors">Belum ada antrean reservasi masuk.</p>
         </div>
       )}
     </div>

@@ -4,8 +4,8 @@ import { type NextRequest } from 'next/server'
 // UBAH BARIS INI: Gunakan ./ bukan @/
 import { updateSession } from './lib/supabase/middleware'
 
-export async function middleware(request: NextRequest) {
-  return await updateSession(request)
+export async function proxy(request: NextRequest) {
+  return await updateSession(request);
 }
 
 // Tentukan rute mana saja yang akan dipantau oleh satpam middleware ini

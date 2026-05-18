@@ -3,8 +3,7 @@
 
 import { createClient } from '../supabase/server';
 import { revalidatePath } from 'next/cache';
-import { redirect } from 'next/navigation';
-import nodemailer from 'nodemailer'; // Impor pustaka nodemailer
+import nodemailer from 'nodemailer'; 
 
 export async function submitLaporK3(formData: FormData) {
   const supabase = await createClient();
@@ -99,7 +98,7 @@ export async function submitLaporK3(formData: FormData) {
 
       await transporter.sendMail({
         from: `"Sistem K3 PRTPP" <${process.env.EMAIL_USER}>`,
-        to: process.env.EMAIL_USER, // Dikirim ke email admin sendiri, atau tambahkan email lain jika perlu
+        to: process.env.EMAIL_USER, 
         subject: `[K3 ALERT] ${jenisInsiden} - ${lokasiKejadian}`,
         html: htmlEmail
       });
@@ -121,6 +120,23 @@ export async function saveHasilInduksi(skor: number, isLulus: boolean) {
   const { data: { user } } = await supabase.auth.getUser();
 
   if (!user) return { success: false, message: 'User tidak ditemukan' };
+
+  // ====================================================
+  // BLOK KEAMANAN: CEK TIPE USER
+  // ====================================================
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('tipe_user')
+    .eq('id', user.id)
+    .single();
+
+  if (profile?.tipe_user === 'Internal') {
+    return { 
+      success: false, 
+      message: 'Akses Ditolak: Layanan Induksi K3 ini hanya diwajibkan bagi peneliti Eksternal (Non-BRIN).' 
+    };
+  }
+  // ====================================================
 
   // 1. Simpan riwayat
   const { error: insertError } = await supabase.from('riwayat_induksi').insert({
@@ -207,8 +223,6 @@ export async function submitLembur(formData: FormData) {
   return { success: true };
 }
 
-// src/lib/actions/layanan.ts
-
 export async function updateStatusLembur(
   lemburId: string, 
   peran: 'host' | 'admin', 
@@ -278,15 +292,23 @@ export async function submitPerpanjangan(formData: FormData) {
     .eq('id', user.id)
     .single();
 
-  const isEksternal = profile?.tipe_user?.toLowerCase().includes('eksternal') || profile?.tipe_user?.toLowerCase().includes('mahasiswa');
+  // ====================================================
+  // BLOK KEAMANAN: CEK TIPE USER
+  // ====================================================
+  if (profile?.tipe_user === 'Internal') {
+    return { 
+      success: false, 
+      message: 'Akses Ditolak: Layanan perpanjangan riset ini hanya diperuntukkan bagi peneliti Eksternal (Non-BRIN).' 
+    };
+  }
+  // ====================================================
+
+  const isEksternal = true; // Sudah pasti eksternal karena internal sudah di-filter di atas
 
   // 2. Routing Persetujuan
-  let p_host = 'Tidak Perlu';
-  if (isEksternal) {
-    p_host = 'Menunggu';
-    if (!profile?.host_id) {
-      return { success: false, message: 'Akun Anda belum memiliki Host / Pembimbing. Hubungi Admin.' };
-    }
+  let p_host = 'Menunggu';
+  if (!profile?.host_id) {
+    return { success: false, message: 'Akun Anda belum memiliki Host / Pembimbing. Hubungi Admin.' };
   }
 
   // 3. Validasi Tanggal
@@ -316,8 +338,6 @@ export async function submitPerpanjangan(formData: FormData) {
   revalidatePath('/dashboard');
   return { success: true };
 }
-
-// src/lib/actions/layanan.ts
 
 export async function updateStatusPerpanjangan(
   perpanjanganId: string, 
@@ -379,13 +399,20 @@ export async function submitBebasLab(formData: FormData) {
   if (!user) return { success: false, message: 'Sesi habis.' };
 
   const { data: profile } = await supabase.from('profiles').select('tipe_user, host_id').eq('id', user.id).single();
-  const isEksternal = profile?.tipe_user?.toLowerCase().includes('eksternal') || profile?.tipe_user?.toLowerCase().includes('mahasiswa');
   
-  let p_host = 'Tidak Perlu';
-  if (isEksternal) {
-    p_host = 'Menunggu';
-    if (!profile?.host_id) return { success: false, message: 'Host belum diatur.' };
+  // ====================================================
+  // BLOK KEAMANAN: CEK TIPE USER
+  // ====================================================
+  if (profile?.tipe_user === 'Internal') {
+    return { 
+      success: false, 
+      message: 'Akses Ditolak: Layanan Bebas Lab ini hanya diperuntukkan bagi peneliti Eksternal (Non-BRIN).' 
+    };
   }
+  // ====================================================
+
+  let p_host = 'Menunggu';
+  if (!profile?.host_id) return { success: false, message: 'Host belum diatur.' };
 
   const { error } = await supabase.from('pengajuan_bebas_lab').insert([{
     user_id: user.id,
@@ -403,8 +430,6 @@ export async function submitBebasLab(formData: FormData) {
   revalidatePath('/layanan');
   return { success: true };
 }
-
-// src/lib/actions/layanan.ts
 
 export async function updateStatusBebasLab(
   bebasLabId: string, 

@@ -18,7 +18,7 @@ export default async function InventarisPage({
   const resolvedParams = await searchParams;
   const searchQuery = resolvedParams.q || '';
 
-  // 3. Siapkan Query (Sisa kode ke bawah tetap sama)
+  // 3. Siapkan Query
   let dbQuery = supabase
     .from('katalog_inventaris')
     .select(`
@@ -27,7 +27,7 @@ export default async function InventarisPage({
     `)
     .order('nama_barang', { ascending: true });
 
-  // 2. Filter Pencarian Teks (Jika ada parameter 'q' di URL)
+  // 4. Filter Pencarian Teks (Jika ada parameter 'q' di URL)
   if (searchQuery) {
     dbQuery = dbQuery.or(`nama_barang.ilike.%${searchQuery}%,kategori.ilike.%${searchQuery}%`);
   }
@@ -43,12 +43,12 @@ export default async function InventarisPage({
   return (
     <div className="pb-20">
       {/* Hero Section */}
-      <section className="bg-emerald-600 text-white py-12 md:py-20 px-4 mb-8">
+      <section className="bg-emerald-600 dark:bg-slate-900 text-white py-12 md:py-20 px-4 mb-8 transition-colors duration-300">
         <div className="max-w-4xl mx-auto text-center">
           <h1 className="text-3xl md:text-5xl font-extrabold mb-4 tracking-tight">
             Cek Inventaris Lab
           </h1>
-          <p className="text-emerald-100 md:text-lg mb-8 max-w-2xl mx-auto">
+          <p className="text-emerald-100 dark:text-slate-300 md:text-lg mb-8 max-w-2xl mx-auto transition-colors">
             Pantau stok bahan kimia, alat gelas, dan barang habis pakai lainnya secara real-time.
           </p>
 
@@ -60,9 +60,9 @@ export default async function InventarisPage({
                 name="q"
                 defaultValue={searchQuery}
                 placeholder="Cari bahan (misal: Etanol, Beaker...)" 
-                className="w-full pl-12 pr-4 py-3 text-slate-800 rounded-full border-0 focus:ring-4 focus:ring-emerald-300 outline-none shadow-lg text-base bg-white"
+                className="w-full pl-12 pr-4 py-3 text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 rounded-full border-0 focus:ring-4 focus:ring-emerald-300 dark:focus:ring-emerald-600 outline-none shadow-lg text-base bg-white dark:bg-slate-800 transition-colors duration-300"
               />
-              <button type="submit" className="absolute left-4 top-3.5 text-slate-400">
+              <button type="submit" className="absolute left-4 top-3.5 text-slate-400 dark:text-slate-500 transition-colors duration-300">
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
               </button>
             </form>

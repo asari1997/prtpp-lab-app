@@ -1,5 +1,5 @@
 // src/app/layout.tsx
-import type { Metadata, Viewport } from 'next'; // <-- PERBAIKAN: Tambahkan import Viewport
+import type { Metadata, Viewport } from 'next'; 
 import { Inter } from 'next/font/google';
 import '../app/globals.css'; 
 import Navbar from '../components/layout/Navbar';
@@ -8,13 +8,10 @@ import { ThemeProvider } from '../components/ThemeProvider';
 
 const inter = Inter({ subsets: ['latin'] });
 
-// ========================================================
-// TAMBAHAN: Konfigurasi Viewport untuk Tema PWA (Warna Header HP)
-// ========================================================
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f8fafc" }, // bg-slate-50
-    { media: "(prefers-color-scheme: dark)", color: "#020617" }, // bg-slate-950
+    { media: "(prefers-color-scheme: light)", color: "#f8fafc" }, 
+    { media: "(prefers-color-scheme: dark)", color: "#020617" }, 
   ],
   width: 'device-width',
   initialScale: 1,
@@ -22,15 +19,21 @@ export const viewport: Viewport = {
 };
 
 // ========================================================
-// PERBAIKAN: Daftarkan manifest.json ke dalam Metadata
+// PERBAIKAN: Tambahkan konfigurasi Apple Web App dan ikon seluler
 // ========================================================
 export const metadata: Metadata = {
   title: 'PRTPPLab - Sistem Layanan Lab Terpadu',
   description: 'Sistem Informasi Laboratorium Pusat Riset Teknologi dan Proses Pangan BRIN.',
+  manifest: '/manifest.json', 
   icons: {
     icon: '/favicon.ico', 
+    apple: '/icons/icon-192x192.png', // <-- WAJIB: Pancingan agar logo muncul di HP
   },
-  manifest: '/manifest.json', // <-- BARIS INI PENTING UNTUK PWA
+  appleWebApp: {                      // <-- WAJIB: Memaksa HP mengenali ini sebagai aplikasi
+    capable: true,
+    statusBarStyle: 'default',
+    title: 'PRTPPLab',
+  },
 };
 
 export default function RootLayout({
@@ -39,10 +42,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    /* suppressHydrationWarning ditambahkan di tag html untuk menghindari error tema saat load awal */
     <html lang="id" suppressHydrationWarning>
       <body 
-        /* Tambahkan kelas dark: untuk menentukan warna default saat mode gelap aktif */
         className={`${inter.className} bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased transition-colors duration-300`}
         suppressHydrationWarning
       >

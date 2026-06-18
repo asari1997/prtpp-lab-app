@@ -69,7 +69,7 @@ export default function LiveButtons({ id, status, mulaiRencana, selesaiRencana, 
           disabled={isPending}
           className="w-full mt-3 bg-emerald-600 dark:bg-emerald-600 hover:bg-emerald-700 dark:hover:bg-emerald-500 text-white text-sm font-bold py-2.5 rounded-xl transition-all flex justify-center items-center gap-2 shadow-sm disabled:opacity-50 animate-pulse hover:animate-none cursor-pointer"
         >
-          Imbangi Langkah Akhir: Selesai & Isi Logbook
+          Selesai & Isi Logbook
         </button>
       )}
 

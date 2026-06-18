@@ -247,10 +247,10 @@ export default function SuratBebasPDF({ idPengajuan, data }: Props) {
 
               {/* PERUBAHAN DI SINI: Memanggil data props dengan cadangan teks jika master data kosong */}
               <p style={{ margin: 0, fontWeight: 'bold', textDecoration: 'underline', fontSize: '15px' }}>
-                {data.nama_kepala_lab || "Wahyu Anggo Rizal S.T., M.Eng."}
+                {data.nama_kepala_lab || "Khoirun Nisa, S.Si., M.Sc., Ph.D."}
               </p>
               <p style={{ margin: 0, fontSize: '14px' }}>
-                NIP. {data.nip_kepala_lab || "19860913 200912 1 004"}
+                NIP. {data.nip_kepala_lab || "19790714 200212 2 002"}
               </p>
             </div>
 

@@ -11,18 +11,23 @@
   "workspace": {
     "packageJson": {
       "dependencies": [
+        "npm:@ducanh2912/next-pwa@^10.2.9",
         "npm:@supabase/ssr@~0.10.3",
         "npm:@supabase/supabase-js@^2.105.3",
         "npm:@tailwindcss/postcss@4",
         "npm:@types/node@20",
         "npm:@types/nodemailer@8",
+        "npm:@types/qrcode@^1.5.6",
         "npm:@types/react-dom@19",
         "npm:@types/react@19",
         "npm:eslint-config-next@16.2.6",
         "npm:eslint@9",
         "npm:html2pdf.js@0.14",
+        "npm:lucide-react@^1.14.0",
+        "npm:next-themes@~0.4.6",
         "npm:next@16.2.6",
         "npm:nodemailer@^8.0.7",
+        "npm:qrcode@^1.5.4",
         "npm:react-dom@19.2.4",
         "npm:react@19.2.4",
         "npm:tailwindcss@4",

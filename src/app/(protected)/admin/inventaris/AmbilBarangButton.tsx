@@ -20,7 +20,7 @@ export default function AmbilBarangButton({ id }: { id: string }) {
     <button
       onClick={handleAmbil}
       disabled={isPending}
-      className="mt-4 w-full bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white border border-blue-200 text-xs font-bold py-2.5 rounded-xl transition disabled:opacity-50 flex justify-center items-center gap-2"
+      className="mt-4 w-full bg-blue-50 hover:bg-blue-600 dark:bg-blue-950/40 dark:hover:bg-blue-600 text-blue-700 hover:text-white dark:text-blue-400 dark:hover:text-white border border-blue-200 dark:border-blue-900/60 text-xs font-bold py-2.5 rounded-xl transition-all duration-300 disabled:opacity-50 flex justify-center items-center gap-2"
     >
       {isPending ? 'Mencatat...' : 'Konfirmasi Diserahkan ✅'}
     </button>

@@ -1,6 +1,7 @@
 // src/app/jadwal/page.tsx
 import { createClient } from '../../../lib/supabase/server';
 import Link from 'next/link';
+import TombolWA from './TombolWA';
 
 export const revalidate = 0; // Agar halaman ini selalu mengambil data terbaru (dinamis)
 
@@ -19,7 +20,7 @@ export default async function JadwalPublikPage() {
       waktu_mulai_rencana,
       waktu_selesai_rencana,
       status_reservasi,
-      profiles!user_id ( nama_lengkap, instansi ),
+      profiles!user_id ( nama_lengkap, instansi, no_hp ), 
       katalog_alat ( nama_alat, lokasi )
     `)
     .in('status_reservasi', ['Disetujui', 'Sedang Berjalan'])
@@ -92,9 +93,8 @@ export default async function JadwalPublikPage() {
                             <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-md transition-colors">
                               👤 {item.profiles?.nama_lengkap}
                             </span>
-                            <span className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider transition-colors">
-                              {item.profiles?.instansi}
-                            </span>
+                            {/* Tombol WA muncul di sini */}
+                            <TombolWA noHp={item.profiles?.no_hp} nama={item.profiles?.nama_lengkap} />
                           </div>
                         </div>
                       </div>

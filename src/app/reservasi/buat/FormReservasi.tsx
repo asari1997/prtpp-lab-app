@@ -11,20 +11,17 @@ export default function FormReservasi({ alat, user, tanggalPilihanStr }: any) {
 
   const tanggalObj = new Date(tanggalPilihanStr);
 
-  // Ekstrak YYYY-MM-DD menggunakan waktu lokal (Bebas dari pergeseran UTC)
   const year = tanggalObj.getFullYear();
   const month = String(tanggalObj.getMonth() + 1).padStart(2, '0');
   const day = String(tanggalObj.getDate()).padStart(2, '0');
   const localDateStr = `${year}-${month}-${day}`;
 
-  // LOGIKA FAILSAFE: Deteksi apakah user eksternal ini tidak punya Host
   const isEksternal = user.tipe_user !== 'Internal';
   const tidakPunyaHost = isEksternal && !user.host_id;
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     
-    // Cegah submit paksa jika tidak punya host
     if (tidakPunyaHost) return;
 
     setIsSubmitting(true);
@@ -43,17 +40,32 @@ export default function FormReservasi({ alat, user, tanggalPilihanStr }: any) {
   return (
     <form onSubmit={handleSubmit} className="bg-white dark:bg-slate-900 p-8 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-6 transition-colors duration-300">
       
-      {/* INPUT TERSEMBUNYI */}
       <input type="hidden" name="alat_id" value={alat.id} />
       <input type="hidden" name="tanggal" value={localDateStr} />
 
-      {/* PERINGATAN JIKA TIDAK PUNYA HOST */}
       {tidakPunyaHost && (
         <div className="p-4 bg-rose-50 dark:bg-rose-950/20 text-rose-600 dark:text-rose-400 rounded-xl text-sm font-bold border border-rose-200 dark:border-rose-900/40 flex gap-3 items-start transition-colors duration-300">
           <span className="text-lg">⚠️</span>
           <p className="leading-relaxed">
             Anda belum dihubungkan dengan <strong>Host Pendamping</strong>. Silakan hubungi Admin Lab untuk menetapkan Host Anda sebelum dapat mereservasi instrumen.
           </p>
+        </div>
+      )}
+
+      {/* =========================================================================
+          PERBAIKAN: Kotak Peringatan/Informasi Status Alat
+          ========================================================================= */}
+      {alat.wajib_acc_admin && (
+        <div className="p-4 bg-blue-50 dark:bg-blue-950/30 text-blue-800 dark:text-blue-400 border border-blue-100 dark:border-blue-900/50 rounded-xl text-xs flex items-center gap-3 transition-colors duration-300">
+          <span className="text-lg">ℹ️</span>
+          <span><strong>Alur Persetujuan:</strong> Penggunaan instrumen ini wajib mendapat persetujuan Admin Lab meskipun telah di-ACC oleh pembimbing Anda.</span>
+        </div>
+      )}
+
+      {alat.bisa_digunakan_bersama && (
+        <div className="p-4 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-900/50 rounded-xl text-xs flex items-center gap-3 transition-colors duration-300">
+          <span className="text-lg">💡</span>
+          <span><strong>Informasi:</strong> Instrumen ini dapat digunakan bersamaan oleh beberapa peneliti. Memilih slot waktu yang sudah terisi oleh orang lain diperbolehkan.</span>
         </div>
       )}
 
@@ -97,12 +109,12 @@ export default function FormReservasi({ alat, user, tanggalPilihanStr }: any) {
         </div>
 
         <div className="col-span-2">
-          <label className="block text-xs font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-2 transition-colors">Tujuan Penggunaan & Judul Riset</label>
+          <label className="block text-xs font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-2 transition-colors">Detail Penggunaan</label>
           <textarea 
             name="tujuan_riset" 
             required 
             rows={4} 
-            placeholder="Contoh: Analisis kadar amonia pada sampel limbah cair industri pangan..."
+            placeholder="Tulis detail penggunaan: jumlah sampel, massa, suhu, parameter alat lainnya, atau catatan penting lainnya..."
             className="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-600 outline-none text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 transition-all duration-300 resize-none"
           ></textarea>
         </div>
@@ -116,9 +128,13 @@ export default function FormReservasi({ alat, user, tanggalPilihanStr }: any) {
         >
           {isSubmitting ? 'Mengecek Jadwal & Memproses...' : 'Kirim Permohonan Reservasi'}
         </button>
-        <p className="text-[10px] text-center text-slate-400 dark:text-slate-500 mt-4 px-6 transition-colors">
-          Sistem akan menolak secara otomatis jika terdapat bentrok jadwal dengan peneliti lain.
-        </p>
+        
+        {/* PERBAIKAN: Sembunyikan teks penolakan sistem bentrok otomatis jika bisa digunakan bersama */}
+        {!alat.bisa_digunakan_bersama && (
+          <p className="text-[10px] text-center text-slate-400 dark:text-slate-500 mt-4 px-6 transition-colors">
+            Sistem akan menolak secara otomatis jika terdapat bentrok jadwal dengan peneliti lain.
+          </p>
+        )}
       </div>
     </form>
   );

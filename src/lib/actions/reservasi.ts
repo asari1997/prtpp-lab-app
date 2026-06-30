@@ -25,59 +25,63 @@ export async function submitReservasi(formData: FormData) {
     return { success: false, message: 'Harap lengkapi tanggal dan jam reservasi.' };
   }
 
-  // =========================================================================
-  // PERUBAHAN UTAMA: GUNAKAN STRING MURNI (WALL TIME)
-  // Format YYYY-MM-DDTHH:mm:00 (Tanpa tambahan +07:00 atau huruf Z)
-  // =========================================================================
   const dbWaktuMulai = `${tanggal}T${waktu_mulai_rencana}:00`;
   const dbWaktuSelesai = `${tanggal}T${waktu_selesai_rencana}:00`;
 
-  // PERBAIKAN: Tempelkan +07:00 KHUSUS untuk validasi matematika di server Netlify
   const start_obj = new Date(`${dbWaktuMulai}+07:00`);
   const end_obj = new Date(`${dbWaktuSelesai}+07:00`);
 
-  // VALIDASI 1: Cek apakah waktu mulai sudah lewat
+  // VALIDASI 1: Cek waktu
   if (start_obj < now) {
-    return { 
-      success: false, 
-      message: 'Tidak dapat melakukan reservasi untuk waktu yang sudah terlewati.' 
-    };
+    return { success: false, message: 'Tidak dapat melakukan reservasi untuk waktu yang sudah terlewati.' };
   }
-
-  // VALIDASI 2: Waktu selesai harus setelah waktu mulai
   if (start_obj >= end_obj) {
      return { success: false, message: 'Waktu selesai harus lebih lambat dari waktu mulai.' };
   }
 
   // =========================================================================
-  // LOGIKA CEK BENTROK JADWAL 
-  // Menggunakan dbWaktuMulai dan dbWaktuSelesai (String Murni)
+  // PERUBAHAN 1: AMBIL ATRIBUT KHUSUS ALAT
   // =========================================================================
-  const { data: bentrok, error: errBentrok } = await supabase
-    .from('jadwal_reservasi')
-    .select('id')
-    .eq('alat_id', alat_id)
-    .in('status_reservasi', ['Menunggu Persetujuan', 'Disetujui', 'Sedang Berjalan']) 
-    .lt('waktu_mulai_rencana', dbWaktuSelesai) // Menggunakan string, bukan ISOString
-    .gt('waktu_selesai_rencana', dbWaktuMulai) // Menggunakan string, bukan ISOString
-    .limit(1);
-
-  if (errBentrok) {
-    console.error("Error Cek Bentrok:", errBentrok.message);
-    return { success: false, message: 'Gagal memvalidasi ketersediaan waktu ke server. Silakan coba lagi.' };
-  }
-
-  if (bentrok && bentrok.length > 0) {
-    return { success: false, message: 'Jadwal bentrok! Instrumen sudah direservasi pada rentang waktu tersebut.' };
-  }
+  const { data: alat } = await supabase
+    .from('katalog_alat')
+    .select('wajib_acc_admin, bisa_digunakan_bersama')
+    .eq('id', alat_id)
+    .single();
 
   // =========================================================================
-  // LOGIKA STATUS CERDAS (SMART ROUTING)
+  // PERUBAHAN 2: LOGIKA CEK BENTROK JADWAL BERSYARAT
+  // Hanya lakukan pengecekan jika alat TIDAK bisa digunakan bersama
+  // =========================================================================
+  if (!alat?.bisa_digunakan_bersama) {
+    const { data: bentrok, error: errBentrok } = await supabase
+      .from('jadwal_reservasi')
+      .select('id')
+      .eq('alat_id', alat_id)
+      .in('status_reservasi', ['Menunggu Persetujuan', 'Disetujui', 'Sedang Berjalan']) 
+      .lt('waktu_mulai_rencana', dbWaktuSelesai) 
+      .gt('waktu_selesai_rencana', dbWaktuMulai) 
+      .limit(1);
+
+    if (errBentrok) {
+      console.error("Error Cek Bentrok:", errBentrok.message);
+      return { success: false, message: 'Gagal memvalidasi ketersediaan waktu ke server. Silakan coba lagi.' };
+    }
+
+    if (bentrok && bentrok.length > 0) {
+      return { success: false, message: 'Jadwal bentrok! Instrumen sudah direservasi pada rentang waktu tersebut.' };
+    }
+  }
+
+  // =========================================================================
+  // PERUBAHAN 3: LOGIKA STATUS CERDAS BERDASARKAN ALAT & SISTEM
   // =========================================================================
   const { data: profile } = await supabase.from('profiles').select('tipe_user, host_id').eq('id', user.id).single();
   const { data: setting } = await supabase.from('pengaturan_sistem').select('wajib_acc_admin').eq('id', 1).single();
 
   const isEksternal = profile?.tipe_user?.toLowerCase().includes('eksternal') || profile?.tipe_user?.toLowerCase().includes('mahasiswa');
+  
+  // Alat butuh ACC jika Pengaturan Global menyala ATAU Pengaturan Spesifik Alat menyala
+  const butuhAccAdmin = setting?.wajib_acc_admin || alat?.wajib_acc_admin;
 
   let status_akhir = 'Menunggu Persetujuan'; 
   let p_host = 'Tidak Perlu';
@@ -86,7 +90,8 @@ export async function submitReservasi(formData: FormData) {
   if (isEksternal) {
     p_host = 'Menunggu';
   } else {
-    if (setting?.wajib_acc_admin === false) {
+    // Jika tidak butuh ACC Admin (baik global maupun spesifik alat bernilai false)
+    if (!butuhAccAdmin) {
       status_akhir = 'Disetujui';
       p_admin = 'Disetujui';
     }
@@ -94,14 +99,13 @@ export async function submitReservasi(formData: FormData) {
 
   // =========================================================================
   // INSERT KE DATABASE
-  // Masukkan string mentah (dbWaktuMulai) agar Supabase menyimpannya sesuai input
   // =========================================================================
   const { error } = await supabase.from('jadwal_reservasi').insert([{
     user_id: user.id,
-    alat_id: alat_id, // Gunakan variabel alat_id yang sudah diambil di atas
+    alat_id: alat_id,
     tujuan_riset: tujuan_riset,
-    waktu_mulai_rencana: dbWaktuMulai,   // <-- String murni
-    waktu_selesai_rencana: dbWaktuSelesai, // <-- String murni
+    waktu_mulai_rencana: dbWaktuMulai,
+    waktu_selesai_rencana: dbWaktuSelesai,
     status_reservasi: status_akhir,
     persetujuan_host: p_host,
     persetujuan_admin: p_admin,
@@ -119,7 +123,6 @@ export async function batalkanReservasi(reservasiId: string) {
 
   if (!user) return { success: false, message: 'Sesi habis.' };
 
-  // 1. Ambil status saat ini untuk memastikan belum 'Sedang Berjalan' atau 'Selesai'
   const { data: currentData } = await supabase
     .from('jadwal_reservasi')
     .select('status_reservasi')
@@ -132,7 +135,6 @@ export async function batalkanReservasi(reservasiId: string) {
     return { success: false, message: 'Reservasi yang sudah berjalan atau selesai tidak dapat dibatalkan.' };
   }
 
-  // 2. Jika aman, baru update menjadi 'Batal'
   const { error } = await supabase
     .from('jadwal_reservasi')
     .update({ status_reservasi: 'Batal' })
@@ -142,7 +144,7 @@ export async function batalkanReservasi(reservasiId: string) {
   if (error) return { success: false, message: error.message };
 
   revalidatePath('/dashboard');
-  revalidatePath('/admin/reservasi'); // Agar admin juga melihat perubahan ini
+  revalidatePath('/admin/reservasi'); 
   return { success: true };
 }
 
@@ -170,13 +172,11 @@ export async function updateLiveTracking(reservasiId: string, aksi: 'mulai' | 's
   const { error } = await supabase
     .from('jadwal_reservasi')
     .update(updatePayload)
-    // Pastikan hanya pemilik reservasi yang bisa menekan tombol ini
     .eq('id', reservasiId)
     .eq('user_id', user.id);
 
   if (error) return { success: false, message: error.message };
 
-  // Refresh semua halaman yang terdampak
   revalidatePath('/dashboard');
   revalidatePath('/jadwal');
   revalidatePath('/admin/reservasi');
@@ -187,12 +187,10 @@ export async function updateLiveTracking(reservasiId: string, aksi: 'mulai' | 's
 export async function submitLogbook(formData: FormData, reservasiId: string) {
   const supabase = await createClient();
   
-  // Ambil semua data dari form
   const kondisi_awal = formData.get('kondisi_awal') as string;
   const kondisi_akhir = formData.get('kondisi_akhir') as string;
   const catatan_kendala = formData.get('catatan_kendala') as string;
   
-  // Kumpulkan parameter dinamis ke dalam objek JSON
   const parameter_values: Record<string, string> = {};
   formData.forEach((value, key) => {
     if (key.startsWith('param_')) {
@@ -200,7 +198,6 @@ export async function submitLogbook(formData: FormData, reservasiId: string) {
     }
   });
 
-  // 1. Simpan ke tabel logbook_penggunaan
   const { error: logError } = await supabase.from('logbook_penggunaan').insert([{
     reservasi_id: reservasiId,
     kondisi_awal,
@@ -211,7 +208,6 @@ export async function submitLogbook(formData: FormData, reservasiId: string) {
 
   if (logError) return { success: false, message: logError.message };
 
-  // 2. Update status reservasi menjadi Selesai & catat waktu_selesai_aktual
   const { error: resError } = await supabase
     .from('jadwal_reservasi')
     .update({ 
@@ -226,44 +222,58 @@ export async function submitLogbook(formData: FormData, reservasiId: string) {
   return { success: true };
 }
 
-// src/lib/actions/reservasi.ts
-
 export async function updatePersetujuanHost(reservasiId: string, keputusan: 'Disetujui' | 'Ditolak') {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
 
   if (!user) return { success: false, message: 'Tidak ada akses.' };
 
-  // Siapkan variabel penampung status
   let statusMakro = 'Menunggu Persetujuan';
   let updatePayload: any = { persetujuan_host: keputusan };
 
   if (keputusan === 'Ditolak') {
     statusMakro = 'Ditolak';
-    updatePayload.persetujuan_admin = 'Tidak Perlu'; // Tutup jalur ke admin
+    updatePayload.persetujuan_admin = 'Tidak Perlu'; 
   } else {
-    // JIKA HOST SETUJU: Cek pengaturan Superadmin!
+    // =========================================================================
+    // PERUBAHAN 4: EVALUASI KEPUTUSAN ADMIN SETELAH HOST MENYETUJUI
+    // =========================================================================
+    
+    // 1. Ambil ID alat dari reservasi terkait
+    const { data: reservasi } = await supabase
+      .from('jadwal_reservasi')
+      .select('alat_id')
+      .eq('id', reservasiId)
+      .single();
+
+    // 2. Ambil parameter spesifik alat
+    const { data: alat } = await supabase
+      .from('katalog_alat')
+      .select('wajib_acc_admin')
+      .eq('id', reservasi?.alat_id)
+      .single();
+
+    // 3. Ambil parameter global sistem
     const { data: setting } = await supabase
       .from('pengaturan_sistem')
       .select('wajib_acc_admin')
       .eq('id', 1)
       .single();
 
-    if (setting?.wajib_acc_admin === false) {
-      // Jika toggle Admin mati, langsung tembus!
+    // 4. Kalkulasi rute
+    const butuhAccAdmin = setting?.wajib_acc_admin || alat?.wajib_acc_admin;
+
+    if (!butuhAccAdmin) {
       statusMakro = 'Disetujui';
-      updatePayload.persetujuan_admin = 'Disetujui'; // Otomatis disetujui sistem
+      updatePayload.persetujuan_admin = 'Disetujui'; 
     } else {
-      // Jika toggle Admin aktif, teruskan ke meja Admin
       statusMakro = 'Menunggu Persetujuan';
       updatePayload.persetujuan_admin = 'Menunggu';
     }
   }
 
-  // Masukkan status makro yang sudah benar ke dalam payload
   updatePayload.status_reservasi = statusMakro;
 
-  // Eksekusi update ke database
   const { error } = await supabase
     .from('jadwal_reservasi')
     .update(updatePayload)
@@ -272,7 +282,6 @@ export async function updatePersetujuanHost(reservasiId: string, keputusan: 'Dis
 
   if (error) return { success: false, message: error.message };
 
-  // Pastikan import { revalidatePath } from 'next/cache'; ada di paling atas file
   revalidatePath('/dashboard');
   revalidatePath('/admin/reservasi');
   revalidatePath('/jadwal');

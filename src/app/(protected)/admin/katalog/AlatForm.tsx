@@ -33,7 +33,6 @@ export default function AlatForm({ initialData, id, opsiKategori = [], opsiLokas
           let width = img.width;
           let height = img.height;
 
-          // Batasi resolusi maksimal gambar agar kompresi lebih optimal
           const MAX_WIDTH = 1200;
           const MAX_HEIGHT = 1200;
 
@@ -53,10 +52,9 @@ export default function AlatForm({ initialData, id, opsiKategori = [], opsiLokas
           const ctx = canvas.getContext('2d');
           ctx?.drawImage(img, 0, 0, width, height);
 
-          // Loop iteratif untuk mencari kualitas yang pas dengan target 50-80 KB
           let quality = 0.85;
-          const minSize = 50 * 1024; // 50 KB
-          const maxSize = 80 * 1024; // 80 KB
+          const minSize = 50 * 1024; 
+          const maxSize = 80 * 1024; 
 
           const iterateCompression = (currentQuality: number) => {
             canvas.toBlob(
@@ -66,15 +64,12 @@ export default function AlatForm({ initialData, id, opsiKategori = [], opsiLokas
                   return;
                 }
 
-                // Jika ukuran sudah masuk rentang target atau kualitas sudah terlalu rendah, resolve
                 if ((blob.size >= minSize && blob.size <= maxSize) || currentQuality <= 0.1) {
                   resolve(blob);
                 } else if (blob.size > maxSize) {
-                  // Jika masih terlalu besar, kurangi kualitas
                   quality -= 0.1;
                   iterateCompression(quality);
                 } else {
-                  // Jika terlalu kecil, gunakan kualitas kompresi terakhir sebelum terlalu jatuh
                   resolve(blob);
                 }
               },
@@ -100,14 +95,10 @@ export default function AlatForm({ initialData, id, opsiKategori = [], opsiLokas
     const formData = new FormData(currentForm);
     const gambarFile = formData.get('gambar') as File;
 
-    // Eksekusi kompresi jika ada file foto baru yang diunggah
     if (gambarFile && gambarFile.size > 0) {
       try {
         setIsLoading(true);
-        // Panggil fungsi kompresi gambar
         const compressedBlob = await compressImage(gambarFile);
-        
-        // Ganti file gambar asli di FormData dengan Blob hasil kompresi berformat JPEG
         formData.set('gambar', compressedBlob, `compressed_${Date.now()}.jpg`);
       } catch (err: any) {
         console.error('🚨 Gagal mengompres gambar:', err);
@@ -198,7 +189,47 @@ export default function AlatForm({ initialData, id, opsiKategori = [], opsiLokas
           </select>
         </div>
 
-        <div className="md:col-span-2">
+        {/* =========================================================================
+            PENGATURAN ATURAN BISNIS ALAT (Wajib ACC & Penggunaan Bersama)
+            ========================================================================= */}
+        <div className="md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-6 p-5 bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-200 dark:border-slate-700/50 transition-colors duration-300 mt-2">
+          
+          <label className="flex items-start gap-3 cursor-pointer group">
+            <div className="relative flex items-center pt-0.5">
+              <input 
+                type="checkbox" 
+                name="wajib_acc_admin"
+                defaultChecked={initialData?.wajib_acc_admin ?? false}
+                className="w-5 h-5 rounded border-slate-300 dark:border-slate-600 text-blue-600 focus:ring-blue-600 dark:bg-slate-900 cursor-pointer"
+              />
+            </div>
+            <div className="flex flex-col">
+              <span className="text-sm font-bold text-slate-700 dark:text-slate-200 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">Wajib ACC Admin Lab</span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 transition-colors">
+                Jika tidak dicentang, pengajuan alat ini akan otomatis disetujui (selama syarat pembimbing/host terpenuhi).
+              </span>
+            </div>
+          </label>
+
+          <label className="flex items-start gap-3 cursor-pointer group">
+            <div className="relative flex items-center pt-0.5">
+              <input 
+                type="checkbox" 
+                name="bisa_digunakan_bersama"
+                defaultChecked={initialData?.bisa_digunakan_bersama ?? false}
+                className="w-5 h-5 rounded border-slate-300 dark:border-slate-600 text-emerald-600 focus:ring-emerald-600 dark:bg-slate-900 cursor-pointer"
+              />
+            </div>
+            <div className="flex flex-col">
+              <span className="text-sm font-bold text-slate-700 dark:text-slate-200 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">Bisa Digunakan Bersamaan</span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 transition-colors">
+                Izinkan beberapa peneliti memesan alat ini di rentang jam yang sama (misal: Freezer, Oven).
+              </span>
+            </div>
+          </label>
+        </div>
+
+        <div className="md:col-span-2 mt-2">
           <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2 transition-colors">Deskripsi & Spesifikasi Singkat</label>
           <textarea 
             name="deskripsi" 
@@ -210,7 +241,7 @@ export default function AlatForm({ initialData, id, opsiKategori = [], opsiLokas
         </div>
 
         {/* HIGHLIGHT SPESIFIKASI */}
-        <div className="md:col-span-2 bg-blue-50/50 dark:bg-blue-900/20 p-4 rounded-2xl border border-blue-100 dark:border-blue-900/50 transition-colors duration-300">
+        <div className="md:col-span-2 bg-blue-50/50 dark:bg-blue-900/20 p-4 rounded-2xl border border-blue-100 dark:border-blue-900/50 transition-colors duration-300 mt-2">
           <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-3 transition-colors">
             Highlight Spesifikasi (Muncul di Kartu Depan)
           </label>
@@ -240,7 +271,7 @@ export default function AlatForm({ initialData, id, opsiKategori = [], opsiLokas
         </div>
 
         {/* INPUT UPLOAD GAMBAR ALAT */}
-        <div className="md:col-span-2 bg-slate-50 dark:bg-slate-800/50 p-5 rounded-2xl border border-slate-200 dark:border-slate-700/50 transition-colors duration-300">
+        <div className="md:col-span-2 bg-slate-50 dark:bg-slate-800/50 p-5 rounded-2xl border border-slate-200 dark:border-slate-700/50 transition-colors duration-300 mt-2">
           <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2 transition-colors">Foto Instrumen (Opsional)</label>
           <div className="flex items-center gap-4">
             {initialData?.spesifikasi?.gambar && (
@@ -265,6 +296,7 @@ export default function AlatForm({ initialData, id, opsiKategori = [], opsiLokas
 
         {/* INPUT PARAMETER */}
         <div className="md:col-span-2 mt-2">
+          <input type="hidden" name="parameter_logbook" id="parameter_logbook" />
           <InputParameter initialData={initialData?.parameter_logbook || []} />
         </div>
       </div>

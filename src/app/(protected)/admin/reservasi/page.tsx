@@ -7,7 +7,6 @@ import ActionButtons from './ActionButtons';
 export default async function AdminReservasiPage() {
   const supabase = await createClient();
 
-  // 1. Proteksi Halaman
   const { data: { user } } = await supabase.auth.getUser();
   const { data: profile } = await supabase.from('profiles').select('role').eq('id', user?.id).single();
 
@@ -15,8 +14,15 @@ export default async function AdminReservasiPage() {
     redirect('/');
   }
 
-  // 2. Ambil semua data reservasi
-  const { data: allReservasi, error } = await supabase
+  // ====================================================================
+  // PERBAIKAN: Penarikan Data Dinamis Berdasarkan Aturan Persetujuan
+  // ====================================================================
+  const { data: setting } = await supabase.from('pengaturan_sistem').select('wajib_acc_admin').eq('id', 1).single();
+  const isGlobalWajibAcc = setting?.wajib_acc_admin === true;
+
+  // Jika sistem global mematikan wajib ACC, Admin hanya melihat antrean alat 
+  // yang secara spesifik diatur 'wajib_acc_admin = true' ATAU yang sudah divalidasi Host.
+  let query = supabase
     .from('jadwal_reservasi')
     .select(`
       id,
@@ -26,9 +32,15 @@ export default async function AdminReservasiPage() {
       persetujuan_host,
       tujuan_riset,
       profiles!user_id ( nama_lengkap, instansi, tipe_user ), 
-      katalog_alat ( nama_alat )
-    `)
-    .order('created_at', { ascending: false });
+      katalog_alat!inner ( nama_alat, wajib_acc_admin )
+    `);
+
+  if (!isGlobalWajibAcc) {
+    query = query.eq('katalog_alat.wajib_acc_admin', true);
+  }
+
+  // Tarik data
+  const { data: allReservasi, error } = await query.order('created_at', { ascending: false });
 
   if (error) {
     console.error("🚨 ERROR SUPABASE RESERVASI:", error.message);
@@ -36,9 +48,6 @@ export default async function AdminReservasiPage() {
 
   const reservasi = allReservasi ?? [];
 
-  // ====================================================================
-  // LOGIKA PENGURUTAN KUSTOM (CUSTOM SORTING) YANG AMAN
-  // ====================================================================
   const reservasiTersortir = [...reservasi].sort((a, b) => {
     const bobotA = a.status_reservasi === 'Menunggu Persetujuan' ? 0 : 1;
     const bobotB = b.status_reservasi === 'Menunggu Persetujuan' ? 0 : 1;
@@ -52,7 +61,6 @@ export default async function AdminReservasiPage() {
     return waktuB - waktuA; 
   });
 
-  // Fungsi Format Tanggal Lengkap
   const formatTglLengkap = (tglMulai: string, tglSelesai: string) => {
     const mulai = new Date(tglMulai);
     const selesai = new Date(tglSelesai);
@@ -111,6 +119,9 @@ export default async function AdminReservasiPage() {
                   </td>
                   <td className="p-5 font-medium text-slate-700 dark:text-slate-300 transition-colors">
                     {item.katalog_alat?.nama_alat}
+                    {item.katalog_alat?.wajib_acc_admin && !isGlobalWajibAcc && (
+                       <span className="ml-2 px-2 py-0.5 bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 text-[9px] font-bold rounded uppercase">Wajib ACC</span>
+                    )}
                   </td>
                   <td className="p-5">
                     {(() => {
@@ -151,7 +162,6 @@ export default async function AdminReservasiPage() {
                     {item.persetujuan_host === 'Menunggu' ? (
                       <div className="flex flex-col items-center">
                         <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase italic transition-colors">Tertahan di Host</span>
-                        <span className="text-[9px] text-slate-400 dark:text-slate-500 transition-colors">Menunggu Validasi Peneliti Internal</span>
                       </div>
                     ) : item.status_reservasi === 'Menunggu Persetujuan' ? (
                       <ActionButtons reservasiId={item.id} />

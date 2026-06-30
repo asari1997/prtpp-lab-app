@@ -4,8 +4,6 @@
 import { createClient } from '../supabase/server';
 import { revalidatePath } from 'next/cache';
 
-// src/lib/actions/admin.ts
-
 export async function updateStatusReservasi(reservasiId: string, statusBaru: string) {
   const supabase = await createClient();
   
@@ -20,10 +18,9 @@ export async function updateStatusReservasi(reservasiId: string, statusBaru: str
   // 2. Siapkan data yang akan di-update
   const updatePayload: any = { 
     status_reservasi: statusBaru,
-    persetujuan_admin: statusBaru // <-- TAMBAHAN KUNCI: Ubah status mikro agar notif Dasbor Admin hilang
+    persetujuan_admin: statusBaru 
   };
 
-  // Jika admin menyetujui atau menolak, rekam ID Admin tersebut!
   if (statusBaru === 'Disetujui' || statusBaru === 'Ditolak') {
     updatePayload.disetujui_oleh = user?.id;
   }
@@ -38,7 +35,6 @@ export async function updateStatusReservasi(reservasiId: string, statusBaru: str
     return { success: false, message: error.message };
   }
 
-  // Refresh semua jalur yang terdampak agar UI tersinkronisasi instan
   revalidatePath('/admin/reservasi');
   revalidatePath('/dashboard');
   revalidatePath('/jadwal');
@@ -75,13 +71,20 @@ export async function upsertAlat(formData: FormData, id?: string) {
     }
   }
 
-  // 2. Ekstraksi Nilai Form secara Mandiri (Penting untuk Sinkronisasi)
+  // 2. Ekstraksi Nilai Form secara Mandiri
   const namaAlat = formData.get('nama_alat') as string;
   const kategoriVal = formData.get('kategori') as string;
   const lokasiVal = formData.get('lokasi') as string;
   const statusOp = formData.get('status_operasional') as string;
   const spekLabel = formData.get('spek_label') as string;
   const spekValue = formData.get('spek_value') as string;
+
+  // =========================================================================
+  // PERBAIKAN: Tangkap Nilai Checkbox Aturan Bisnis Instrumen Baru
+  // Checkbox HTML bernilai 'on' jika dicentang, dan null jika kosong
+  // =========================================================================
+  const wajibAccAdmin = formData.get('wajib_acc_admin') === 'on';
+  const bisaDigunakanBersama = formData.get('bisa_digunakan_bersama') === 'on';
 
   // 3. Susun Objek Spesifikasi
   const spesifikasiObj: any = { 
@@ -101,7 +104,9 @@ export async function upsertAlat(formData: FormData, id?: string) {
     lokasi: lokasiVal,
     status_operasional: statusOp,
     spesifikasi: spesifikasiObj,
-    parameter_logbook: parameter_logbook
+    parameter_logbook: parameter_logbook,
+    wajib_acc_admin: wajibAccAdmin,          // <-- MASUKKAN KE DATA UTAMA
+    bisa_digunakan_bersama: bisaDigunakanBersama // <-- MASUKKAN KE DATA UTAMA
   };
 
   // 4. Simpan ke Database
@@ -113,7 +118,6 @@ export async function upsertAlat(formData: FormData, id?: string) {
   
   // 5. LOGIKA SINKRONISASI MASTER DATA (AUTO-POPULATE)
   try {
-    // A. Sinkronisasi Kategori Alat
     if (kategoriVal) {
       const trimmedKategori = kategoriVal.trim();
       const { data: existKat } = await supabase
@@ -128,7 +132,6 @@ export async function upsertAlat(formData: FormData, id?: string) {
       }
     }
 
-    // B. Sinkronisasi Lokasi Lab
     if (lokasiVal) {
       const trimmedLokasi = lokasiVal.trim();
       const { data: existLok } = await supabase
@@ -146,7 +149,6 @@ export async function upsertAlat(formData: FormData, id?: string) {
     console.error("Gagal sinkronisasi master data (Alat):", syncError);
   }
 
-  // Membersihkan cache agar perubahan langsung terlihat di katalog publik dan dasbor
   revalidatePath('/');
   revalidatePath('/admin/katalog');
   
@@ -165,7 +167,6 @@ export async function hapusAlat(id: string) {
 export async function verifikasiAkun(userId: string, statusBaru: string) {
   const supabase = await createClient();
   
-  // Validasi keamanan: Pastikan hanya admin/superadmin yang mengeksekusi
   const { data: { user } } = await supabase.auth.getUser();
   const { data: profile } = await supabase.from('profiles').select('role').eq('id', user?.id).single();
 
@@ -173,7 +174,6 @@ export async function verifikasiAkun(userId: string, statusBaru: string) {
     return { success: false, message: 'Akses ditolak.' };
   }
 
-  // Update status_akun di tabel profiles
   const { error } = await supabase
     .from('profiles')
     .update({ status_akun: statusBaru })
@@ -195,14 +195,12 @@ export async function toggleAccAdmin(statusSaatIni: boolean) {
     return { success: false, message: 'Akses ditolak.' };
   }
 
-  // Gunakan UPSERT agar anti-gagal meskipun tabel masih kosong
   const { error } = await supabase
     .from('pengaturan_sistem')
     .upsert({ id: 1, wajib_acc_admin: !statusSaatIni });
 
   if (error) return { success: false, message: error.message };
   
-  // Pastikan import { revalidatePath } from 'next/cache'; sudah ada di baris teratas file
   revalidatePath('/superadmin');
   return { success: true };
 }
@@ -210,7 +208,6 @@ export async function toggleAccAdmin(statusSaatIni: boolean) {
 export async function updateUserRole(userId: string, roleBaru: string) {
   const supabase = await createClient();
   
-  // Validasi mutlak Superadmin
   const { data: { user } } = await supabase.auth.getUser();
   const { data: profile } = await supabase.from('profiles').select('role').eq('id', user?.id).single();
 
@@ -218,7 +215,6 @@ export async function updateUserRole(userId: string, roleBaru: string) {
     return { success: false, message: 'Akses ditolak. Hanya Superadmin yang berhak.' };
   }
 
-  // Update role di tabel profiles
   const { error } = await supabase
     .from('profiles')
     .update({ role: roleBaru })
@@ -229,8 +225,6 @@ export async function updateUserRole(userId: string, roleBaru: string) {
   revalidatePath('/superadmin');
   return { success: true };
 }
-
-// Tambahkan di bagian bawah src/lib/actions/admin.ts
 
 export async function addMasterDataAction(kategori: string, nilai: string) {
   const supabase = await createClient();
@@ -249,7 +243,6 @@ export async function addMasterDataAction(kategori: string, nilai: string) {
     return { success: false, message: error.message };
   }
 
-  // Membersihkan cache agar UI langsung terbarui tanpa perlu router.refresh() di klien
   revalidatePath('/superadmin');
   return { success: true };
 }

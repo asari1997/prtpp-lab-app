@@ -20,7 +20,8 @@ export default async function AdminDashboardHub() {
     .from('jadwal_reservasi')
     .select('*', { count: 'exact', head: true })
     .eq('persetujuan_admin', 'Menunggu')
-    .in('persetujuan_host', ['Disetujui', 'Tidak Perlu']);
+    .in('persetujuan_host', ['Disetujui', 'Tidak Perlu'])
+    .neq('status_reservasi', 'Batal');
 
   const { count: pendingInventaris } = await supabase
     .from('pengajuan_inventaris')

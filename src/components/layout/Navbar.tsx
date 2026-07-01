@@ -5,13 +5,14 @@ import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { createClient } from '../../lib/supabase/client';
-import ThemeToggle from '../ThemeToggle'; // <-- IMPORT TOMBOL TEMA DI SINI
+import ThemeToggle from '../ThemeToggle';
 
 export default function Navbar() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isProfileDropdownOpen, setIsProfileDropdownOpen] = useState(false);
   const [user, setUser] = useState<any>(null);
   const [userRole, setUserRole] = useState<string | null>(null);
+  const [pendingAdminCount, setPendingAdminCount] = useState(0); // <-- STATE NOTIFIKASI ADMIN
   
   const [isAuthLoading, setIsAuthLoading] = useState(true); 
   
@@ -44,7 +45,7 @@ export default function Navbar() {
   }, []);
 
   // ==========================================
-  // EFEK 2: PENGECEKAN SESI (DIPERBAIKI UNTUK MULTI-TAB)
+  // EFEK 2: PENGECEKAN SESI & HITUNG NOTIFIKASI
   // ==========================================
   useEffect(() => {
     let isMounted = true; 
@@ -61,9 +62,37 @@ export default function Navbar() {
         
         if (activeUser) {
           const { data } = await supabase.from('profiles').select('role').eq('id', activeUser.id).single();
-          if (isMounted) setUserRole(data?.role || 'user');
+          const role = data?.role || 'user';
+          if (isMounted) setUserRole(role);
+
+          // TUGAS TAMBAHAN: Tarik jumlah antrean jika user adalah Admin/Superadmin
+          if (role === 'admin' || role === 'superadmin') {
+            const [
+              { count: alat },
+              { count: inv },
+              { count: usr },
+              { count: k3 },
+              { count: lembur },
+              { count: perp },
+              { count: bebas }
+            ] = await Promise.all([
+              supabase.from('jadwal_reservasi').select('*', { count: 'exact', head: true }).eq('persetujuan_admin', 'Menunggu').in('persetujuan_host', ['Disetujui', 'Tidak Perlu']).neq('status_reservasi', 'Batal'),
+              supabase.from('pengajuan_inventaris').select('*, katalog_inventaris!inner(kategori_kepemilikan)', { count: 'exact', head: true }).eq('katalog_inventaris.kategori_kepemilikan', 'Fasilitas Lab').eq('persetujuan_pemilik', 'Menunggu').neq('status_pengajuan', 'Batal'),
+              supabase.from('profiles').select('*', { count: 'exact', head: true }).eq('status_akun', 'Menunggu Verifikasi Admin'),
+              supabase.from('laporan_k3').select('*', { count: 'exact', head: true }).or('status_laporan.is.null,status_laporan.eq.Baru,status_laporan.eq.Menunggu Tindakan'),
+              supabase.from('pengajuan_lembur').select('*', { count: 'exact', head: true }).eq('persetujuan_admin', 'Menunggu').in('persetujuan_host', ['Disetujui', 'Tidak Perlu']).neq('status_pengajuan', 'Batal'),
+              supabase.from('pengajuan_perpanjangan').select('*', { count: 'exact', head: true }).eq('persetujuan_admin', 'Menunggu').in('persetujuan_host', ['Disetujui', 'Tidak Perlu']).neq('status_pengajuan', 'Batal'),
+              supabase.from('pengajuan_bebas_lab').select('*', { count: 'exact', head: true }).eq('persetujuan_admin', 'Menunggu').in('persetujuan_host', ['Disetujui', 'Tidak Perlu']).neq('status_pengajuan', 'Batal')
+            ]);
+
+            const totalPending = (alat || 0) + (inv || 0) + (usr || 0) + (k3 || 0) + (lembur || 0) + (perp || 0) + (bebas || 0);
+            if (isMounted) setPendingAdminCount(totalPending);
+          }
         } else {
-          if (isMounted) setUserRole(null);
+          if (isMounted) {
+            setUserRole(null);
+            setPendingAdminCount(0);
+          }
         }
       } catch (error) {
         console.error("Gagal memuat sesi:", error);
@@ -100,7 +129,6 @@ export default function Navbar() {
   const isSuperadmin = userRole === 'superadmin';
 
   return (
-    // Tambahkan transisi dan warna dark mode pada Navbar utama
     <nav className="bg-white dark:bg-slate-950 shadow-sm border-b border-slate-200 dark:border-slate-800 sticky top-0 z-50 transition-colors duration-300">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between h-16 items-center">
@@ -113,7 +141,6 @@ export default function Navbar() {
               className="h-10 w-auto object-contain"
             />
             <div className="flex flex-col leading-tight">
-              {/* Teks logo disesuaikan kontrasnya untuk mode gelap */}
               <span className="text-xl font-extrabold text-blue-800 dark:text-blue-500 tracking-tight transition-colors">
                 PRTPP<span className="text-blue-500 dark:text-blue-400">Lab</span>
               </span>
@@ -125,13 +152,16 @@ export default function Navbar() {
 
           {/* AREA MOBILE: Theme Toggle & Hamburger */}
           <div className="md:hidden flex items-center gap-2">
-            {/* 1. TOMBOL TEMA MOBILE */}
             <ThemeToggle />
             
             <button 
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-              className="text-gray-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 focus:outline-none p-2 transition-colors"
+              className="relative text-gray-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 focus:outline-none p-2 transition-colors"
             >
+              {/* Titik Notifikasi Merah Mobile */}
+              {pendingAdminCount > 0 && isAdmin && (
+                <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 bg-red-500 rounded-full border border-white dark:border-slate-950"></span>
+              )}
               <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d={isMobileMenuOpen ? "M6 18L18 6M6 6l12 12" : "M4 6h16M4 12h16M4 18h16"} />
               </svg>
@@ -157,19 +187,23 @@ export default function Navbar() {
               );
             })}
             
-            {/* 2. TOMBOL TEMA DESKTOP */}
+            {/* TOMBOL TEMA & PROFIL DESKTOP */}
             <div className="border-l border-slate-200 dark:border-slate-700 pl-6 lg:pl-8 ml-2 flex items-center gap-4">
               <ThemeToggle />
               
-              {/* Area Akun (Login / Dropdown Profile) */}
               {isAuthLoading ? (
                 <div className="w-32 h-10 bg-slate-100 dark:bg-slate-800 animate-pulse rounded-full"></div>
               ) : user ? (
                 <div className="relative" ref={dropdownRef}>
                   <button 
                     onClick={() => setIsProfileDropdownOpen(!isProfileDropdownOpen)}
-                    className="flex items-center gap-2 bg-slate-50 dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 px-4 py-2 rounded-full text-sm font-bold transition-colors cursor-pointer"
+                    className="relative flex items-center gap-2 bg-slate-50 dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 px-4 py-2 rounded-full text-sm font-bold transition-colors cursor-pointer"
                   >
+                    {/* Titik Notifikasi Merah Akun Saya */}
+                    {pendingAdminCount > 0 && isAdmin && (
+                      <span className="absolute -top-1 -right-1 w-3 h-3 bg-red-500 rounded-full animate-pulse border-2 border-white dark:border-slate-900"></span>
+                    )}
+
                     <div className="w-6 h-6 bg-blue-600 text-white rounded-full flex items-center justify-center text-xs">
                       {user.email?.charAt(0).toUpperCase()}
                     </div>
@@ -179,7 +213,7 @@ export default function Navbar() {
 
                   {/* Isi Dropdown Desktop */}
                   {isProfileDropdownOpen && (
-                    <div className="absolute right-0 mt-3 w-56 bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-100 dark:border-slate-800 overflow-hidden flex flex-col z-50">
+                    <div className="absolute right-0 mt-3 w-64 bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-100 dark:border-slate-800 overflow-hidden flex flex-col z-50">
                       <div className="px-4 py-3 bg-slate-50 dark:bg-slate-950 border-b border-slate-100 dark:border-slate-800">
                         <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">Masuk sebagai</p>
                         <p className="text-sm font-bold text-slate-800 dark:text-slate-100 truncate">{user.email}</p>
@@ -198,9 +232,14 @@ export default function Navbar() {
                           <Link 
                             href="/admin" 
                             onClick={() => setIsProfileDropdownOpen(false)}
-                            className="px-3 py-2 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800 rounded-xl transition-colors"
+                            className="flex justify-between items-center px-3 py-2 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800 rounded-xl transition-colors"
                           >
-                            Dasbor Admin Lab
+                            <span>Dasbor Admin Lab</span>
+                            {pendingAdminCount > 0 && (
+                              <span className="bg-red-500 text-white text-[10px] px-2 py-0.5 rounded-full font-bold">
+                                {pendingAdminCount}
+                              </span>
+                            )}
                           </Link>
                         )}
 
@@ -241,7 +280,6 @@ export default function Navbar() {
       {/* Dropdown Menu (Mobile) */}
       {isMobileMenuOpen && (
         <div className="md:hidden absolute top-16 left-0 w-full bg-white dark:bg-slate-950 shadow-xl border-b border-gray-100 dark:border-slate-800 flex flex-col p-4 z-40 max-h-[calc(100vh-4rem)] overflow-y-auto transition-colors">
-          {/* Menu Utama */}
           <div className="flex flex-col mb-4">
             {navLinks.map((link) => {
               const isActive = pathname === link.href;
@@ -260,7 +298,6 @@ export default function Navbar() {
             })}
           </div>
           
-          {/* Menu Akun Mobile */}
           {isAuthLoading ? (
              <div className="mt-2 bg-slate-100 dark:bg-slate-800 animate-pulse w-full h-12 rounded-xl"></div>
           ) : user ? (
@@ -272,8 +309,13 @@ export default function Navbar() {
               </Link>
 
               {isAdmin && (
-                <Link href="/admin" onClick={() => setIsMobileMenuOpen(false)} className="text-sm font-bold text-blue-600 dark:text-blue-400 py-2 hover:text-blue-500 transition-colors">
-                  Dasbor Admin Lab
+                <Link href="/admin" onClick={() => setIsMobileMenuOpen(false)} className="flex justify-between items-center text-sm font-bold text-blue-600 dark:text-blue-400 py-2 hover:text-blue-500 transition-colors">
+                  <span>Dasbor Admin Lab</span>
+                  {pendingAdminCount > 0 && (
+                    <span className="bg-red-500 text-white text-[10px] px-2 py-0.5 rounded-full font-bold">
+                      {pendingAdminCount} Baru
+                    </span>
+                  )}
                 </Link>
               )}
 

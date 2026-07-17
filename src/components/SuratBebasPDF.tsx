@@ -14,6 +14,8 @@ interface Props {
     nomor_surat?: string;
     jenjang_eksternal?: string;
     program_studi?: string;
+    nama_host?: string;
+    nip_host?: string;
     nama_kepala_lab?: string;
     nip_kepala_lab?: string;
   };
@@ -213,19 +215,39 @@ export default function SuratBebasPDF({ idPengajuan, data }: Props) {
           </div>
 
           {/* AREA TANDA TANGAN & QR CODE (Disejajarkan horizontal secara proporsional) */}
-          <div style={{ marginTop: '50px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+          <div style={{ marginTop: '30px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
             
-            {/* SISI KIRI: Blok QR Code Validasi */}
-            <div style={{ textAlign: 'left', paddingLeft: '10px' }}>
+            {/* SISI KIRI: Tanda Tangan Host/Pembimbing */}
+            <div style={{ width: '220px', textAlign: 'center' }}>
+              <p style={{ margin: '0 0 5px 0', fontSize: '15px' }}>Mengetahui,</p>
+              <p style={{ margin: '0 0 5px 0', fontSize: '15px' }}>Host / Pembimbing</p>
+              <br />
+              <img 
+                src="https://i.ibb.co.com/DD6yy5zk/tte-BRIN.png" 
+                alt="Tanda Tangan Kepala Lab"
+                crossOrigin="anonymous"
+                style={{ width: '140px', height: 'auto', margin: '4px auto' }}
+              />              
+              <p style={{ margin: 0, fontWeight: 'bold', fontSize: '15px' }}>
+                {/* Asumsi nama host ada di data, atau sediakan placeholder */}
+                {data.nama_host || "(Nama Host)"}
+              </p>
+              <p style={{ margin: 0, fontSize: '14px' }}>
+                NIP. {data.nip_host || ".........................."}
+              </p>
+            </div>
+
+            {/* TENGAH: QR Code Validasi */}
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
               {qrImageUrl && (
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                   <img 
                     src={qrImageUrl} 
                     alt="QR Code Verifikasi" 
-                    style={{ width: '95px', height: '95px', border: '1px solid #CBD5E1', padding: '2px' }} 
+                    style={{ width: '85px', height: '85px', border: '1px solid #CBD5E1', padding: '2px' }} 
                   />
-                  <span style={{ fontSize: '9px', color: '#475569', marginTop: '6px', fontStyle: 'italic', fontWeight: 'bold', fontFamily: 'sans-serif' }}>
-                    Pindai untuk Verifikasi Digital
+                  <span style={{ fontSize: '8px', color: '#475569', marginTop: '4px', fontStyle: 'italic', fontWeight: 'bold', fontFamily: 'sans-serif' }}>
+                    Verifikasi Digital
                   </span>
                 </div>
               )}
@@ -246,7 +268,7 @@ export default function SuratBebasPDF({ idPengajuan, data }: Props) {
               />
 
               {/* PERUBAHAN DI SINI: Memanggil data props dengan cadangan teks jika master data kosong */}
-              <p style={{ margin: 0, fontWeight: 'bold', textDecoration: 'underline', fontSize: '15px' }}>
+              <p style={{ margin: 0, fontWeight: 'bold', fontSize: '15px' }}>
                 {data.nama_kepala_lab || "Khoirun Nisa, S.Si., M.Sc., Ph.D."}
               </p>
               <p style={{ margin: 0, fontSize: '14px' }}>

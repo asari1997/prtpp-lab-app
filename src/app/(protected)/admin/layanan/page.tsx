@@ -19,6 +19,9 @@ export default async function AdminLayananPage() {
     redirect('/');
   }
 
+  // Simpan role pengguna saat ini untuk filter UI di bawah
+  const userRole = profile?.role;
+
   // 2. Ambil Ajuan Lembur
   const { data: ajuanLembur } = await supabase
     .from('pengajuan_lembur')
@@ -43,20 +46,17 @@ export default async function AdminLayananPage() {
     .in('persetujuan_host', ['Disetujui', 'Tidak Perlu'])
     .order('created_at', { ascending: true });
 
-  // =========================================================================
-  // 5. PERBAIKAN: Ambil Laporan K3 (HANYA Status 'Menunggu Tindakan')
-  // =========================================================================
+  // 5. Ambil Laporan K3
   const { data: laporanK3, error: errorK3 } = await supabase
     .from('laporan_k3')
     .select('*, profiles!pelapor_id(nama_lengkap, no_hp)')
-    .eq('status_laporan', 'Menunggu Tindakan') // <-- PENYARINGAN SAKTI DI SINI
+    .eq('status_laporan', 'Menunggu Tindakan') 
     .order('waktu_kejadian', { ascending: false })
     .limit(10);
 
   if (errorK3) {
     console.error("🚨 ERROR QUERY LAPORAN K3:", errorK3.message);
   }
-  // =========================================================================
 
   // Helper format tanggal
   const formatTgl = (isoDate: string) => {
@@ -78,7 +78,7 @@ export default async function AdminLayananPage() {
         <p className="text-slate-500 dark:text-slate-400 mt-2 transition-colors">Pusat persetujuan administrasi lembur dan pelaporan keselamatan.</p>
       </div>
 
-      {/* SEKSI LAPORAN INSIDEN K3 (PRIORITAS UTAMA) */}
+      {/* SEKSI LAPORAN INSIDEN K3 */}
       <section className="mb-12">
         <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100 mb-6 flex items-center gap-2 transition-colors">
           <span className="w-2 h-7 bg-red-600 dark:bg-red-500 rounded-full animate-pulse"></span>
@@ -89,10 +89,8 @@ export default async function AdminLayananPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {laporanK3.map((req: any) => (
               <div key={req.id} className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm relative overflow-hidden flex flex-col hover:shadow-md dark:hover:border-red-900/50 transition-all duration-300">
-                {/* Aksen atas merah krn status khusus Menunggu Tindakan */}
                 <div className="absolute top-0 left-0 w-full h-1 bg-red-500 dark:bg-red-600"></div>
                 
-                {/* HEADER */}
                 <div className="flex justify-between items-start mb-3 mt-1">
                   <div>
                     <h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm transition-colors">{req.jenis_insiden}</h3>
@@ -104,7 +102,6 @@ export default async function AdminLayananPage() {
                   </span>
                 </div>
 
-                {/* META DATA (Waktu & Lokasi) */}
                 <div className="flex flex-col gap-1 text-[11px] text-slate-600 dark:text-slate-400 mb-4 bg-slate-50 dark:bg-slate-800/50 p-2.5 rounded-lg border border-slate-100 dark:border-slate-700/50 transition-colors">
                   <div className="flex justify-between items-center">
                     <span>📅 {formatTgl(req.waktu_kejadian)}</span>
@@ -115,7 +112,6 @@ export default async function AdminLayananPage() {
                   </div>
                 </div>
 
-                {/* KRONOLOGI & TINDAKAN */}
                 <div className="text-xs text-slate-700 dark:text-slate-300 mb-4 flex-grow space-y-2.5 transition-colors">
                   <div>
                     <span className="font-bold text-slate-800 dark:text-slate-100 transition-colors">Kronologi: </span>
@@ -129,7 +125,6 @@ export default async function AdminLayananPage() {
                   )}
                 </div>
 
-                {/* AREA AKSI */}
                 <div className="mt-auto pt-4 border-t border-slate-100 dark:border-slate-800 transition-colors">
                   <div className="grid grid-cols-2 gap-2 mb-2">
                     {req.foto_insiden ? (
@@ -157,7 +152,6 @@ export default async function AdminLayananPage() {
                     </a>
                   </div>
                   
-                  {/* Komponen Action Buttons (Tindak Lanjut / Selesai) */}
                   <K3ActionButtons id={req.id} statusSaatIni={req.status_laporan} />
                 </div>
               </div>
@@ -212,8 +206,17 @@ export default async function AdminLayananPage() {
                   <p className="italic bg-white dark:bg-slate-950 border border-slate-100 dark:border-slate-800 p-2 rounded-lg transition-colors">"{req.tujuan_lembur}"</p>
                 </div>
 
+                {/* LOGIKA PERAN UNTUK TOMBOL LEMBUR */}
                 <div className="mt-auto">
-                  <LemburActionButtons id={req.id} peran="admin" />
+                  {userRole === 'superadmin' ? (
+                    <LemburActionButtons id={req.id} peran="admin" />
+                  ) : (
+                    <div className="text-center bg-slate-50 dark:bg-slate-800 p-3 rounded-xl border border-slate-100 dark:border-slate-700">
+                      <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest flex items-center justify-center gap-1">
+                        🔒 Khusus Superadmin
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
             ))}

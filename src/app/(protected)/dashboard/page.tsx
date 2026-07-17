@@ -11,7 +11,7 @@ import PerpanjanganActionButtons from './PerpanjanganActionButtons';
 import BebasLabActionButtons from './BebasLabActionButtons';
 import VerifikasiAkunButtons from './VerifikasiAkunButtons';
 import StokProyekList from './StokProyekList';
-import PanelPermintaanDanArsip from './PanelPermintaanDanArsip'; // <-- IMPOR KOMPONEN BARU
+import PanelPermintaanDanArsip from './PanelPermintaanDanArsip';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,7 +36,6 @@ export default async function DashboardPage() {
     if (hostData) namaHost = hostData.nama_lengkap;
   }
 
-  // LOGIKA REDIRECT OTOMATIS INDUKSI K3
   if (isEksternal && profile?.status_akun === 'Aktif' && !profile?.lulus_k3) {
     redirect('/layanan/induksi'); 
   }
@@ -87,27 +86,106 @@ export default async function DashboardPage() {
 
   const formatTgl = (iso: string) => new Date(iso).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
+  // =========================================================================
+  // LOGIKA POIN KEDISIPLINAN
+  // =========================================================================
+  const poin = profile.poin_disiplin ?? 100;
+  const colorPoin = poin >= 80 ? 'text-emerald-500' : poin >= 60 ? 'text-amber-500' : 'text-rose-500';
+  const statusPoin = poin >= 80 ? 'Sangat Baik' : poin >= 60 ? 'Hati-hati' : 'Buruk';
+
   return (
     <div className="max-w-7xl mx-auto px-4 py-10 pb-20 transition-colors duration-300">
       
       {/* HEADER PROFIL */}
-      <div className={`rounded-3xl p-8 border shadow-sm mb-10 flex flex-col md:flex-row justify-between items-center gap-6 relative overflow-hidden transition-colors duration-300 ${isInternal ? 'bg-emerald-900 dark:bg-emerald-950 border-emerald-800 dark:border-emerald-900' : 'bg-blue-900 dark:bg-blue-950 border-blue-800 dark:border-blue-900'}`}>
-        <div className="absolute top-0 right-0 w-64 h-64 bg-white opacity-5 rounded-full -translate-y-1/2 translate-x-1/3"></div>
-        <div className="flex items-center gap-6 z-10 w-full md:w-auto">
-          <div className={`w-20 h-20 rounded-full flex items-center justify-center text-3xl font-extrabold shadow-xl border-4 transition-colors ${isInternal ? 'bg-emerald-100 text-emerald-700 border-emerald-700 dark:border-emerald-800' : 'bg-blue-100 text-blue-700 border-blue-700 dark:border-blue-800'}`}>
+      <div className={`rounded-3xl p-8 border shadow-sm mb-10 flex flex-col md:flex-row justify-between items-center gap-6 relative transition-colors duration-300 ${isInternal ? 'bg-emerald-900 dark:bg-emerald-950 border-emerald-800 dark:border-emerald-900' : 'bg-blue-900 dark:bg-blue-950 border-blue-800 dark:border-blue-900'}`}>
+        
+        {/* Dekorasi Latar Belakang (Dipisah agar overflow-hidden tidak memotong Tooltip) */}
+        <div className="absolute inset-0 overflow-hidden rounded-3xl pointer-events-none">
+          <div className="absolute top-0 right-0 w-64 h-64 bg-white opacity-5 rounded-full -translate-y-1/2 translate-x-1/3"></div>
+        </div>
+
+        <div className="flex items-center gap-6 z-10 w-full md:w-auto relative">
+          
+          {/* AVATAR */}
+          <div className={`w-20 h-20 rounded-full flex items-center justify-center text-3xl font-extrabold shadow-xl border-4 shrink-0 transition-colors ${isInternal ? 'bg-emerald-100 text-emerald-700 border-emerald-700 dark:border-emerald-800' : 'bg-blue-100 text-blue-700 border-blue-700 dark:border-blue-800'}`}>
             {profile.nama_lengkap?.charAt(0).toUpperCase()}
           </div>
-          <div className="text-white">
-            <div className="flex items-center gap-3 mb-1">
-              <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight">{profile.nama_lengkap}</h1>
+          
+          {/* INFORMASI TEKS */}
+          <div className="text-white flex flex-col justify-center">
+            
+            {/* Baris 1: Nama & Label Internal/Eksternal */}
+            <div className="flex flex-wrap items-center gap-3 mb-1.5">
+              <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight leading-none">{profile.nama_lengkap}</h1>
               <span className={`text-[10px] font-black px-2.5 py-1 rounded-lg uppercase tracking-widest transition-colors ${isInternal ? 'bg-emerald-500 text-emerald-950' : 'bg-blue-500 text-blue-950'}`}>
                 {isInternal ? 'Internal BRIN' : 'Eksternal'}
               </span>
             </div>
-            {isInternal ? <p className="text-emerald-100/80 font-medium text-sm">NIP. {profile.nip || '-'} • {profile.asal_kelris}</p> : <p className="text-blue-100/80 font-medium text-sm">{profile.instansi} • {profile.jenjang_eksternal}</p>}
+            
+            {/* Baris 2: NIP & Lencana Reputasi */}
+            <div className="flex flex-wrap items-center gap-4 mt-1">
+              {isInternal ? (
+                <p className="text-emerald-100/80 font-medium text-sm">NIP. {profile.nip || '-'} • {profile.asal_kelris}</p>
+              ) : (
+                <p className="text-blue-100/80 font-medium text-sm">{profile.instansi} • {profile.jenjang_eksternal}</p>
+              )}
+
+              {/* LENCANA REPUTASI DENGAN EFEK HOVER TOOLTIP */}
+              <div className="relative group flex items-center">
+                
+                {/* Lencana Pemicu */}
+                <div className="flex items-center gap-1.5 bg-slate-900/40 hover:bg-slate-900/60 px-3 py-1 rounded-lg border border-white/10 backdrop-blur-sm cursor-help transition-all duration-300">
+                  <span className="text-sm">⭐</span>
+                  <span className={`text-xs font-bold ${colorPoin}`}>
+                    {poin} / 100 <span className="hidden sm:inline">({statusPoin})</span>
+                  </span>
+                </div>
+
+                {/* Pop-up Tooltip Detail Penilaian */}
+                <div className="absolute left-0 sm:left-auto sm:right-0 top-full mt-3 w-[320px] bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 p-5 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-300 z-50 text-left pointer-events-auto origin-top-left sm:origin-top-right transform scale-95 group-hover:scale-100">
+                  <h4 className="text-sm font-extrabold text-slate-800 dark:text-slate-100 mb-3 border-b border-slate-100 dark:border-slate-800 pb-2 transition-colors">
+                    Sistem Reputasi Kedisiplinan
+                  </h4>
+                  
+                  <div className="space-y-3 text-xs">
+                    <div className="flex gap-3 items-start">
+                      <span className="font-extrabold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/30 px-2 py-0.5 rounded shrink-0">+2 Poin</span>
+                      <p className="text-slate-600 dark:text-slate-400 leading-tight transition-colors">Selesai pakai alat & isi logbook tepat waktu.</p>
+                    </div>
+                    <div className="flex gap-3 items-start">
+                      <span className="font-extrabold text-amber-500 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/30 px-2 py-0.5 rounded shrink-0">-2 Poin</span>
+                      <p className="text-slate-600 dark:text-slate-400 leading-tight transition-colors">Terlewat mengisi logbook (&gt; 1 jam setelah selesai).</p>
+                    </div>
+                    <div className="flex gap-3 items-start">
+                      <span className="font-extrabold text-amber-500 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/30 px-2 py-0.5 rounded shrink-0">-5 Poin</span>
+                      <p className="text-slate-600 dark:text-slate-400 leading-tight transition-colors">Batal reservasi mendadak (&lt; 2 jam sebelum mulai).</p>
+                    </div>
+                    <div className="flex gap-3 items-start">
+                      <span className="font-extrabold text-rose-500 dark:text-rose-400 bg-rose-50 dark:bg-rose-900/30 px-2 py-0.5 rounded shrink-0">-10 Poin</span>
+                      <p className="text-slate-600 dark:text-slate-400 leading-tight transition-colors">Tidak datang (No-show) lebih dari 30 menit.</p>
+                    </div>
+                    <div className="flex gap-3 items-start">
+                      <span className="font-extrabold text-rose-600 dark:text-rose-500 bg-rose-50 dark:bg-rose-900/30 px-2 py-0.5 rounded shrink-0">-20 Poin</span>
+                      <p className="text-slate-600 dark:text-slate-400 leading-tight transition-colors">Meninggalkan instrumen dalam keadaan kotor/rusak.</p>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2 transition-colors">
+                    <p className="text-[11px] leading-tight text-slate-500 dark:text-slate-400 transition-colors">
+                      ⚠️ <strong className="text-slate-700 dark:text-slate-300">Poin &lt; 60:</strong> Kehilangan akses Auto-ACC. Semua reservasi wajib melalui persetujuan manual Admin Lab.
+                    </p>
+                    <p className="text-[11px] leading-tight text-slate-500 dark:text-slate-400 transition-colors">
+                      🚫 <strong className="text-slate-700 dark:text-slate-300">Poin &lt; 30:</strong> Akun dibekukan sementara hingga menghadap Koordinator Lab.
+                    </p>
+                  </div>
+                </div>
+
+              </div>
+            </div>
           </div>
         </div>
-        <div className="flex gap-3 z-10 w-full md:w-auto">
+
+        <div className="flex gap-3 z-10 w-full md:w-auto relative">
           <Link href="/" className="flex-1 md:flex-none text-center bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 px-6 py-3 rounded-xl text-sm font-bold hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors shadow-lg">+ Reservasi Alat</Link>
           {isInternal && <Link href="/dashboard/inventaris/tambah" className="flex-1 md:flex-none text-center bg-emerald-500 dark:bg-emerald-600 text-emerald-950 dark:text-white px-6 py-3 rounded-xl text-sm font-bold hover:bg-emerald-400 dark:hover:bg-emerald-500 transition-colors shadow-lg">+ Stok Bahan</Link>}
         </div>
@@ -179,9 +257,6 @@ export default async function DashboardPage() {
             </section>
           )}
 
-          {/* =========================================================================
-              KOMPONEN KLIEN BARU: Menggabungkan Permintaan Bahan, Admin, dan Arsip
-              ========================================================================= */}
           <PanelPermintaanDanArsip 
             myRequests={myRequests || []} 
             riwayatAlat={riwayatAlat || []} 

@@ -11,22 +11,32 @@ export default async function RisetSelesaiPage() {
   // Jika tidak ada session, arahkan ke login
   if (!user) redirect('/login');
 
-  // 1. Ambil data profil
+  /// 1. Ambil data profil beserta host_id
   const { data: profile } = await supabase
     .from('profiles')
-    .select('nama_lengkap, nim_nik, instansi, jenjang_eksternal, program_studi, status_akun')
+    .select('nama_lengkap, nim_nik, instansi, jenjang_eksternal, program_studi, status_akun, host_id')
     .eq('id', user.id)
     .single();
 
-  // Pastikan hanya yang statusnya Nonaktif yang bisa di sini
   if (profile?.status_akun !== 'Nonaktif') {
     redirect('/dashboard');
   }
 
-  // 2. Ambil data Bebas Lab yang sudah Disetujui (Ambil juga kolom 'id' untuk QR Code)
+  // 2. Ambil data Host jika ada host_id
+  let hostData = null;
+  if (profile?.host_id) {
+    const { data: host } = await supabase
+      .from('profiles')
+      .select('nama_lengkap, nip') // Mengambil nama dan NIP dari tabel profiles
+      .eq('id', profile.host_id)
+      .single();
+    hostData = host;
+  }
+
+  // 3. Ambil data Bebas Lab
   const { data: bebasLab } = await supabase
     .from('pengajuan_bebas_lab')
-    .select('id, nomor_urut, tanggal_selesai, status_pengajuan') // <-- PERBAIKAN 1: Tambahkan 'id' di sini
+    .select('id, nomor_urut, tanggal_selesai, status_pengajuan')
     .eq('user_id', user.id)
     .eq('status_pengajuan', 'Disetujui')
     .single();
@@ -54,7 +64,7 @@ export default async function RisetSelesaiPage() {
               
               {/* Tombol Unduh PDF */}
               <SuratBebasPDF 
-                idPengajuan={bebasLab.id} // <-- PERBAIKAN 2: Oper UUID pengajuan ke komponen
+                idPengajuan={bebasLab.id}
                 data={{
                   nama: profile?.nama_lengkap || '',
                   nim_nik: profile?.nim_nik || '',
@@ -63,6 +73,12 @@ export default async function RisetSelesaiPage() {
                   nomor_surat: bebasLab.nomor_urut ? bebasLab.nomor_urut.toString() : undefined,
                   jenjang_eksternal: profile?.jenjang_eksternal || '',
                   program_studi: profile?.program_studi || '',
+                  // Mengirim data host ke komponen PDF
+                  nama_host: hostData?.nama_lengkap || '',
+                  nip_host: hostData?.nip || '',
+                  // Mengirim data kepala lab ke komponen PDF
+                  nama_kepala_lab: profile?.nama_kepala_lab || '',
+                  nip_kepala_lab: profile?.nip_kepala_lab || '',
                 }} 
               />
             </div>

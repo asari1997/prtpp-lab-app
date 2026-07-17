@@ -14,6 +14,25 @@ export async function submitReservasi(formData: FormData) {
     return { success: false, message: 'Anda harus masuk untuk melakukan reservasi.' };
   }
 
+  // =========================================================================
+  // IMPLEMENTASI SANKSI 1: CEK POIN KEDISIPLINAN PENELITI SAAT PENGAJUAN
+  // =========================================================================
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('tipe_user, host_id, poin_disiplin')
+    .eq('id', user.id)
+    .single();
+
+  const poin = profile?.poin_disiplin ?? 100;
+
+  // Jika poin hancur (< 30), blokir akses reservasi sama sekali
+  if (poin < 30) {
+    return { 
+      success: false, 
+      message: 'Sistem menolak reservasi: Akun Anda ditangguhkan sementara karena reputasi kedisiplinan di bawah 30. Silakan menghadap Admin Lab.' 
+    };
+  }
+
   const alat_id = formData.get('alat_id') as string;
   const tujuan_riset = formData.get('tujuan_riset') as string;
   
@@ -39,19 +58,13 @@ export async function submitReservasi(formData: FormData) {
      return { success: false, message: 'Waktu selesai harus lebih lambat dari waktu mulai.' };
   }
 
-  // =========================================================================
-  // PERUBAHAN 1: AMBIL ATRIBUT KHUSUS ALAT
-  // =========================================================================
   const { data: alat } = await supabase
     .from('katalog_alat')
     .select('wajib_acc_admin, bisa_digunakan_bersama')
     .eq('id', alat_id)
     .single();
 
-  // =========================================================================
-  // PERUBAHAN 2: LOGIKA CEK BENTROK JADWAL BERSYARAT
-  // Hanya lakukan pengecekan jika alat TIDAK bisa digunakan bersama
-  // =========================================================================
+  // Cek Bentrok (Hanya jika alat tidak bisa digunakan bersama)
   if (!alat?.bisa_digunakan_bersama) {
     const { data: bentrok, error: errBentrok } = await supabase
       .from('jadwal_reservasi')
@@ -73,15 +86,14 @@ export async function submitReservasi(formData: FormData) {
   }
 
   // =========================================================================
-  // PERUBAHAN 3: LOGIKA STATUS CERDAS BERDASARKAN ALAT & SISTEM
+  // IMPLEMENTASI SANKSI 2: PENCABUTAN AUTO-ACC JIKA POIN < 60
   // =========================================================================
-  const { data: profile } = await supabase.from('profiles').select('tipe_user, host_id').eq('id', user.id).single();
   const { data: setting } = await supabase.from('pengaturan_sistem').select('wajib_acc_admin').eq('id', 1).single();
 
   const isEksternal = profile?.tipe_user?.toLowerCase().includes('eksternal') || profile?.tipe_user?.toLowerCase().includes('mahasiswa');
   
-  // Alat butuh ACC jika Pengaturan Global menyala ATAU Pengaturan Spesifik Alat menyala
-  const butuhAccAdmin = setting?.wajib_acc_admin || alat?.wajib_acc_admin;
+  // Wajib ACC Admin jika: Global ON || Alat Spesifik ON || Reputasi User < 60
+  const butuhAccAdmin = setting?.wajib_acc_admin || alat?.wajib_acc_admin || poin < 60;
 
   let status_akhir = 'Menunggu Persetujuan'; 
   let p_host = 'Tidak Perlu';
@@ -90,16 +102,12 @@ export async function submitReservasi(formData: FormData) {
   if (isEksternal) {
     p_host = 'Menunggu';
   } else {
-    // Jika tidak butuh ACC Admin (baik global maupun spesifik alat bernilai false)
     if (!butuhAccAdmin) {
       status_akhir = 'Disetujui';
       p_admin = 'Disetujui';
     }
   }
 
-  // =========================================================================
-  // INSERT KE DATABASE
-  // =========================================================================
   const { error } = await supabase.from('jadwal_reservasi').insert([{
     user_id: user.id,
     alat_id: alat_id,
@@ -186,6 +194,7 @@ export async function updateLiveTracking(reservasiId: string, aksi: 'mulai' | 's
 
 export async function submitLogbook(formData: FormData, reservasiId: string) {
   const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
   
   const kondisi_awal = formData.get('kondisi_awal') as string;
   const kondisi_akhir = formData.get('kondisi_akhir') as string;
@@ -218,6 +227,16 @@ export async function submitLogbook(formData: FormData, reservasiId: string) {
 
   if (resError) return { success: false, message: resError.message };
 
+  // TAMBAHAN APRESIASI: +2 poin jika isi logbook (Maksimal 100)
+  if (user) {
+    const { data: profile } = await supabase.from('profiles').select('poin_disiplin').eq('id', user.id).single();
+    
+    if (profile && profile.poin_disiplin < 100) {
+      const poinBaru = Math.min(profile.poin_disiplin + 2, 100);
+      await supabase.from('profiles').update({ poin_disiplin: poinBaru }).eq('id', user.id);
+    }
+  }
+
   revalidatePath('/dashboard');
   return { success: true };
 }
@@ -236,13 +255,13 @@ export async function updatePersetujuanHost(reservasiId: string, keputusan: 'Dis
     updatePayload.persetujuan_admin = 'Tidak Perlu'; 
   } else {
     // =========================================================================
-    // PERUBAHAN 4: EVALUASI KEPUTUSAN ADMIN SETELAH HOST MENYETUJUI
+    // EVALUASI RUTING SETELAH HOST MENYETUJUI (CEK POIN USER)
     // =========================================================================
     
-    // 1. Ambil ID alat dari reservasi terkait
+    // 1. Ambil ID alat & user_id dari reservasi terkait
     const { data: reservasi } = await supabase
       .from('jadwal_reservasi')
-      .select('alat_id')
+      .select('alat_id, user_id')
       .eq('id', reservasiId)
       .single();
 
@@ -260,8 +279,18 @@ export async function updatePersetujuanHost(reservasiId: string, keputusan: 'Dis
       .eq('id', 1)
       .single();
 
-    // 4. Kalkulasi rute
-    const butuhAccAdmin = setting?.wajib_acc_admin || alat?.wajib_acc_admin;
+    // 4. Ambil reputasi disiplin si pemohon
+    const { data: pemohon } = await supabase
+      .from('profiles')
+      .select('poin_disiplin')
+      .eq('id', reservasi?.user_id)
+      .single();
+
+    const poinPemohon = pemohon?.poin_disiplin ?? 100;
+
+    // 5. Kalkulasi rute
+    // User eksternal yang baru di-ACC Host HANYA masuk ke Admin jika salah satu kondisi ini terpenuhi
+    const butuhAccAdmin = setting?.wajib_acc_admin || alat?.wajib_acc_admin || poinPemohon < 60;
 
     if (!butuhAccAdmin) {
       statusMakro = 'Disetujui';

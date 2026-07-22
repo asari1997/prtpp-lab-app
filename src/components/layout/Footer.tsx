@@ -3,7 +3,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import ApresiasiModal from '../ApresiasiModal'; // <-- Sesuaikan jalur import ke lokasi file ApresiasiModal Anda
+import ApresiasiModal from '../ApresiasiModal'; // Sesuaikan jalur import
 
 export default function Footer() {
   const currentYear = new Date().getFullYear();
@@ -11,11 +11,10 @@ export default function Footer() {
 
   return (
     <>
-      {/* Kontainer Utama Footer */}
       <footer className="bg-white dark:bg-slate-950 border-t border-slate-100 dark:border-slate-800 mt-auto transition-colors duration-300">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
           
-          {/* Seksi Kutipan - Minimalis & Memotivasi */}
+          {/* Seksi Kutipan */}
           <div className="flex flex-col items-center text-center max-w-2xl mx-auto mb-14">
             <div className="w-8 h-1 bg-blue-500 dark:bg-blue-400 rounded-full mb-6 transition-colors"></div>
             <p className="text-lg text-slate-600 dark:text-slate-300 font-medium italic leading-relaxed transition-colors">
@@ -25,7 +24,7 @@ export default function Footer() {
 
           <div className="grid grid-cols-1 md:grid-cols-12 gap-8 md:gap-12 mb-10">
             
-            {/* Kolom 1: Identitas (Porsi lebih lebar) */}
+            {/* Kolom 1: Identitas */}
             <div className="md:col-span-5 flex flex-col gap-4">
               <div className="flex items-center gap-3">
                 <img src="/logo-brin.png" alt="Logo BRIN" className="h-8 w-auto grayscale hover:grayscale-0 transition-all duration-500" />
@@ -48,17 +47,21 @@ export default function Footer() {
               </ul>
             </div>
 
-            {/* Kolom 3: Pengembang dengan Trigger Popup */}
+            {/* Kolom 3: Pengembang */}
             <div className="md:col-span-4">
               <h3 className="text-[11px] font-black text-slate-400 dark:text-slate-500 mb-5 uppercase tracking-widest transition-colors">Dikembangkan Oleh</h3>
               <div className="flex flex-col gap-1.5 items-start">
-                {/* Mengubah nama menjadi tombol teks interaktif */}
-                <button 
-                  onClick={() => setShowApresiasi(true)}
-                  className="text-sm font-extrabold text-slate-800 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer text-left focus:outline-none"
-                >
-                  Ahmad Hasan As'ari
-                </button>
+                <div className="flex items-center gap-3">
+                  {/* Link mengarah ke web portofolio */}
+                  <Link 
+                    href="https://aha-page.netlify.app"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-sm font-extrabold text-slate-800 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer text-left"
+                  >
+                    Ahmad Hasan As'ari
+                  </Link>
+                </div>
                 <p className="text-sm text-slate-500 dark:text-slate-400 font-medium transition-colors">Pusat Riset Teknologi dan Proses Pangan</p>
                 <p className="text-xs text-slate-400 dark:text-slate-500 mt-1 transition-colors">Badan Riset dan Inovasi Nasional (BRIN)</p>
               </div>
@@ -66,7 +69,7 @@ export default function Footer() {
 
           </div>
 
-          {/* Garis Bawah: Copyright & Status Server */}
+          {/* Garis Bawah */}
           <div className="border-t border-slate-100 dark:border-slate-800 pt-6 flex flex-col md:flex-row justify-between items-center gap-4 transition-colors">
             <p className="text-xs text-slate-400 dark:text-slate-500 font-medium transition-colors">
               &copy; {currentYear} PRTPPLab. Seluruh Hak Cipta Dilindungi.
@@ -77,14 +80,13 @@ export default function Footer() {
                 <span className="relative inline-flex rounded-full h-1.5 w-1.5 m-auto bg-emerald-500"></span>
               </span>
               <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest transition-colors">
-                Sistem Identifikasi Aktif
+                Sistem Aktif
               </span>
             </div>
           </div>
         </div>
       </footer>
 
-      {/* Render Komponen Modal Kebaikan/Apresiasi */}
       <ApresiasiModal 
         isOpen={showApresiasi} 
         onClose={() => setShowApresiasi(false)} 

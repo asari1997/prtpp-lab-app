@@ -17,7 +17,7 @@ export default function Footer() {
           <div className="flex flex-col items-center text-center max-w-2xl mx-auto mb-14">
             <div className="w-8 h-1 bg-blue-500 dark:bg-blue-400 rounded-full mb-6 transition-colors"></div>
             <p className="text-lg text-slate-600 dark:text-slate-300 font-medium italic leading-relaxed transition-colors">
-              "Perisetan bukan sekadar mencari jawaban, melainkan merayakan rasa ingin tahu. Selamat bereksperimen dan ciptakan inovasi hebat hari ini!"
+              "Penelitian bukan sekadar mencari jawaban, melainkan merayakan rasa ingin tahu. Selamat bereksperimen dan ciptakan inovasi hebat hari ini!"
             </p>
           </div>
 

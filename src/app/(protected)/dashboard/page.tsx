@@ -15,7 +15,7 @@ import PanelPermintaanDanArsip from './PanelPermintaanDanArsip';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata = { title: 'Dasbor Peneliti - PRTPP Lab' };
+export const metadata = { title: 'Dasbor Periset - PRTPP Lab' };
 
 export default async function DashboardPage() {
   const supabase = await createClient();
@@ -263,7 +263,7 @@ export default async function DashboardPage() {
             lemburData={myLembur || []}
             perpanjanganData={myPerpanjangan || []}
             bebasLabData={myBebasLab || []}
-            namaPemohon={profile?.nama_lengkap || 'Peneliti'} 
+            namaPemohon={profile?.nama_lengkap || 'Periset'} 
           />
 
         </div>

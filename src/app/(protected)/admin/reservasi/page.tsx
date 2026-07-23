@@ -76,7 +76,7 @@ export default async function AdminReservasiPage() {
       <div className="flex justify-between items-end mb-8">
         <div>
           <h1 className="text-3xl font-extrabold text-slate-800 dark:text-slate-100 tracking-tight transition-colors">Manajemen Reservasi</h1>
-          <p className="text-slate-500 dark:text-slate-400 transition-colors">Tinjau dan setujui pengajuan alat dari peneliti secara real-time.</p>
+          <p className="text-slate-500 dark:text-slate-400 transition-colors">Tinjau dan setujui pengajuan alat dari periset secara real-time.</p>
         </div>
       </div>
 
@@ -85,7 +85,7 @@ export default async function AdminReservasiPage() {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 transition-colors">
-                <th className="p-5 text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider transition-colors">Peneliti</th>
+                <th className="p-5 text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider transition-colors">Periset</th>
                 <th className="p-5 text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider transition-colors">Instrumen</th>
                 <th className="p-5 text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider transition-colors">Jadwal Rencana</th>
                 <th className="p-5 text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider transition-colors">Status</th>
@@ -112,7 +112,7 @@ export default async function AdminReservasiPage() {
                         {item.profiles?.nama_lengkap}
                         {/* Lencana Peringatan Admin jika Reputasi Pemohon Buruk */}
                         {isReputasiRendah && (
-                          <span title={`Poin: ${poinPemohon}/100. Peneliti ini kehilangan hak Auto-ACC.`} className="bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-400 text-[9px] font-black px-1.5 py-0.5 rounded cursor-help">
+                          <span title={`Poin: ${poinPemohon}/100. Periset ini kehilangan hak Auto-ACC.`} className="bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-400 text-[9px] font-black px-1.5 py-0.5 rounded cursor-help">
                             ⚠️ Reputasi &lt; 60
                           </span>
                         )}

@@ -199,14 +199,14 @@ export default function SuratBebasPDF({ idPengajuan, data }: Props) {
             </table>
 
             <p style={{ marginBottom: '15px' }}>
-              Berdasarkan hasil pengecekan administrasi dan fasilitas laboratorium, nama tersebut di atas dinyatakan <strong>telah menyelesaikan</strong> seluruh rangkaian kegiatan penelitian dan telah memenuhi kewajiban administrasi laboratorium, yang meliputi:
+              Berdasarkan hasil pengecekan administrasi dan fasilitas laboratorium, nama tersebut di atas dinyatakan <strong>telah menyelesaikan</strong> seluruh rangkaian kegiatan perisetan dan telah memenuhi kewajiban administrasi laboratorium, yang meliputi:
             </p>
 
             <ol style={{ paddingLeft: '25px', margin: '0 0 20px 0', lineHeight: '1.7' }}>
               <li>Telah membersihkan area kerja dan lemari asam.</li>
               <li>Telah mengembalikan seluruh peralatan ukur dan instrumen laboratorium dalam keadaan baik.</li>
-              <li>Telah menangani dan membuang limbah sisa penelitian sesuai standar Keselamatan dan Kesehatan Kerja (K3) PRTPP.</li>
-              <li>Telah menyerahkan salinan data penelitian dan <i>logbook</i> kepada pihak laboratorium.</li>
+              <li>Telah menangani dan membuang limbah sisa perisetan sesuai standar Keselamatan dan Kesehatan Kerja (K3) PRTPP.</li>
+              <li>Telah menyerahkan salinan data perisetan dan <i>logbook</i> kepada pihak laboratorium.</li>
             </ol>
 
             <p style={{ marginTop: '15px' }}>

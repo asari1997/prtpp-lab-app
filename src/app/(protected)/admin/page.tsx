@@ -65,7 +65,7 @@ export default async function AdminDashboardHub() {
   const adminMenus = [
     {
       title: 'Manajemen Reservasi',
-      desc: 'Tinjau dan proses pengajuan penggunaan instrumen dari peneliti.',
+      desc: 'Tinjau dan proses pengajuan penggunaan instrumen dari periset.',
       href: '/admin/reservasi',
       alertCount: pendingAlat || 0, // Injeksi jumlah pending
       icon: (
@@ -115,7 +115,7 @@ export default async function AdminDashboardHub() {
     
     {
       title: 'Verifikasi Pengguna',
-      desc: 'Aktivasi akun peneliti tamu atau mahasiswa eksternal.',
+      desc: 'Aktivasi akun periset tamu atau mahasiswa eksternal.',
       href: '/admin/users',
       alertCount: pendingUser || 0, // Injeksi jumlah pending
       icon: (

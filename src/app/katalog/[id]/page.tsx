@@ -119,7 +119,7 @@ export default async function AlatDetailPage({ params }: { params: Promise<{ id:
                  <div className="flex items-start gap-3 p-3 bg-amber-50 dark:bg-amber-950/30 rounded-xl border border-amber-100 dark:border-amber-900/40 transition-colors duration-300">
                     <span className="text-lg">⚠️</span>
                     <p className="text-[11px] text-amber-800 dark:text-amber-400 leading-tight font-medium transition-colors">
-                      Pastikan Anda telah berkonsultasi dengan <strong className="font-black text-amber-900 dark:text-amber-300">Host Peneliti</strong> sebelum mengajukan reservasi untuk koordinasi teknis.
+                      Pastikan Anda telah berkonsultasi dengan <strong className="font-black text-amber-900 dark:text-amber-300">Host Periset</strong> sebelum mengajukan reservasi untuk koordinasi teknis.
                     </p>
                  </div>
               </div>

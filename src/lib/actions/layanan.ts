@@ -133,7 +133,7 @@ export async function saveHasilInduksi(skor: number, isLulus: boolean) {
   if (profile?.tipe_user === 'Internal') {
     return { 
       success: false, 
-      message: 'Akses Ditolak: Layanan Induksi K3 ini hanya diwajibkan bagi peneliti Eksternal (Non-BRIN).' 
+      message: 'Akses Ditolak: Layanan Induksi K3 ini hanya diwajibkan bagi periset Eksternal (Non-BRIN).' 
     };
   }
   // ====================================================
@@ -298,7 +298,7 @@ export async function submitPerpanjangan(formData: FormData) {
   if (profile?.tipe_user === 'Internal') {
     return { 
       success: false, 
-      message: 'Akses Ditolak: Layanan perpanjangan riset ini hanya diperuntukkan bagi peneliti Eksternal (Non-BRIN).' 
+      message: 'Akses Ditolak: Layanan perpanjangan riset ini hanya diperuntukkan bagi periset Eksternal (Non-BRIN).' 
     };
   }
   // ====================================================
@@ -406,7 +406,7 @@ export async function submitBebasLab(formData: FormData) {
   if (profile?.tipe_user === 'Internal') {
     return { 
       success: false, 
-      message: 'Akses Ditolak: Layanan Bebas Lab ini hanya diperuntukkan bagi peneliti Eksternal (Non-BRIN).' 
+      message: 'Akses Ditolak: Layanan Bebas Lab ini hanya diperuntukkan bagi periset Eksternal (Non-BRIN).' 
     };
   }
   // ====================================================

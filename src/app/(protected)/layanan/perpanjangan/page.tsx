@@ -42,7 +42,7 @@ export default function PengajuanPerpanjanganPage() {
           </div>
           <div>
             <h1 className="text-2xl font-extrabold text-slate-800 dark:text-slate-100 transition-colors">Perpanjangan Masa Riset</h1>
-            <p className="text-slate-500 dark:text-slate-400 text-sm transition-colors">Ajukan tambahan waktu jika target penelitian Anda belum selesai pada batas waktu awal.</p>
+            <p className="text-slate-500 dark:text-slate-400 text-sm transition-colors">Ajukan tambahan waktu jika target perisetan Anda belum selesai pada batas waktu awal.</p>
           </div>
         </div>
 

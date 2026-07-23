@@ -7,7 +7,7 @@ import { FileText, Download, Eye, Info, User, ShieldCheck, Settings } from 'luci
 export default function PanduanPage() {
   const listPanduan = [
     {
-      title: 'Panduan Peneliti',
+      title: 'Panduan Periset',
       desc: 'Alur registrasi, reservasi alat, dan pengajuan bahan untuk internal & eksternal.',
       icon: <User className="w-6 h-6 text-blue-600 dark:text-blue-400" />,
       file: 'https://drive.google.com/file/d/1sGOQyUsHFrvKOg46cCkSaoDDi2rTR_Nv/view?usp=sharing',

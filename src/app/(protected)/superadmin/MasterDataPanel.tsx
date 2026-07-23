@@ -16,7 +16,7 @@ export default function MasterDataPanel({ initialData }: { initialData: any[] })
     { id: 'KELOMPOK_RISET', label: 'Kelompok Riset (BRIN)' },
     { id: 'SATUAN_BAHAN', label: 'Satuan Inventaris (ml, gr)' },
     { id: 'KATEGORI_ALAT', label: 'Kategori Instrumen' },
-    { id: 'JENJANG_EKSTERNAL', label: 'Jenjang Peneliti (Eksternal)' },
+    { id: 'JENJANG_EKSTERNAL', label: 'Jenjang Periset (Eksternal)' },
     { id: 'LOKASI_LAB', label: 'Lokasi Laboratorium' },
     { id: 'INSTANSI', label: 'Instansi / Universitas (Eksternal)' },
     { id: 'NAMA_KEPALA_LAB', label: 'Nama Kepala Laboratorium' }, // <-- BARIS BARU

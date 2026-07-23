@@ -3,7 +3,7 @@ import { createClient } from '../../../lib/supabase/server';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 
-export const metadata = { title: 'Layanan Administrasi - PRTPP Lab' };
+export const metadata = { title: 'Pusat Informasi - PRTPP Lab' }; // <-- Perubahan Nomenklatur Title
 
 export default async function LayananPage() {
   const supabase = await createClient();
@@ -11,7 +11,6 @@ export default async function LayananPage() {
 
   if (!user) redirect('/login');
 
-  // Tambahkan lulus_k3 pada select query
   const { data: profile } = await supabase
     .from('profiles')
     .select('tipe_user, nama_lengkap, lulus_k3') 
@@ -23,15 +22,15 @@ export default async function LayananPage() {
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-10 pb-24 transition-colors duration-300">
-      {/* HEADER */}
+      {/* HEADER - Nomenklatur diubah menjadi Pusat Informasi */}
       <div className="mb-10 text-center md:text-left">
-        <h1 className="text-3xl md:text-4xl font-extrabold text-slate-800 dark:text-slate-100 tracking-tight transition-colors">Layanan Administrasi & K3</h1>
+        <h1 className="text-3xl md:text-4xl font-extrabold text-slate-800 dark:text-slate-100 tracking-tight transition-colors">Pusat Informasi & Layanan</h1>
         <p className="text-slate-500 dark:text-slate-400 mt-2 max-w-2xl transition-colors">
-          Pusat layanan surat menyurat, perizinan operasional di luar jam kerja, hingga pelaporan insiden keselamatan laboratorium PRTPP.
+          Pusat informasi persyaratan aksesibilitas, layanan surat menyurat, perizinan operasional, hingga pelaporan insiden keselamatan.
         </p>
       </div>
 
-      {/* LAYANAN SIAGA (DARURAT) - MUNCUL UNTUK SEMUA USER */}
+      {/* LAYANAN SIAGA (DARURAT) */}
       <div className="mb-12">
         <Link href="/layanan/lapor-k3" className="block bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/40 border border-red-200 dark:border-red-900/50 p-6 rounded-3xl transition-all duration-300 group">
           <div className="flex items-center gap-5">
@@ -48,39 +47,57 @@ export default async function LayananPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
         
-        {/* KOLOM KIRI: ALUR PENELITI EKSTERNAL */}
-        {/* PERBAIKAN: Mengunci elemen menggunakan pointer-events-none dan select-none jika user Internal */}
+        {/* KOLOM KIRI: ALUR PENELITI EKSTERNAL (DIPERBARUI) */}
         <section className={`relative transition-all duration-500 ${isInternal ? 'opacity-50 grayscale pointer-events-none select-none' : ''}`}>
           <div className="mb-8">
-            <h2 className="text-2xl font-bold text-slate-800 dark:text-slate-100 transition-colors">Alur Peneliti Eksternal</h2>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 transition-colors">Tahapan administrasi wajib bagi mahasiswa dan peneliti tamu.</p>
+            <h2 className="text-2xl font-bold text-slate-800 dark:text-slate-100 transition-colors">Alur Periset Eksternal</h2>
+            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 transition-colors">Tahapan persyaratan dan administrasi bagi mahasiswa dan periset tamu.</p>
           </div>
 
-          {/* Timeline UI */}
           <div className="relative border-l-2 border-slate-200 dark:border-slate-800 ml-6 pl-8 space-y-10 transition-colors">
             
-            {/* Step 1: Pra-Riset */}
+            {/* Step 1: Pra-Riset (Persyaratan Dokumen & Induksi) */}
             <div className="relative">
-              {/* Indikator titik timeline */}
               <span className={`absolute -left-[43px] top-1 w-5 h-5 rounded-full ring-4 ring-white dark:ring-slate-950 transition-colors ${hasLulusK3 ? 'bg-emerald-500 dark:bg-emerald-600' : 'bg-blue-600 dark:bg-blue-500'}`}></span>
               <span className={`text-[10px] font-bold uppercase tracking-widest mb-1 block transition-colors ${hasLulusK3 ? 'text-emerald-600 dark:text-emerald-400' : 'text-blue-600 dark:text-blue-400'}`}>Tahap 1: Pra-Riset</span>
               
-              {/* Card menyesuaikan status lulus */}
-              <div className={`border p-5 rounded-2xl shadow-sm transition-all duration-300 ${hasLulusK3 ? 'border-emerald-200 dark:border-emerald-900/50 bg-emerald-50/30 dark:bg-emerald-900/10' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-blue-300 dark:hover:border-blue-700 group cursor-pointer'}`}>
-                <div className="flex justify-between items-start mb-1">
-                  <h3 className={`font-bold text-lg transition-colors ${hasLulusK3 ? 'text-emerald-800 dark:text-emerald-400' : 'text-slate-800 dark:text-slate-100 group-hover:text-blue-600 dark:group-hover:text-blue-400'}`}>Induksi Keselamatan (K3)</h3>
-                  {hasLulusK3 && <span className="bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 text-[10px] px-2 py-1 rounded font-bold uppercase transition-colors">Selesai</span>}
+              <div className={`border p-5 rounded-2xl shadow-sm transition-all duration-300 ${hasLulusK3 ? 'border-emerald-200 dark:border-emerald-900/50 bg-emerald-50/30 dark:bg-emerald-900/10' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'}`}>
+                <h3 className="font-bold text-lg text-slate-800 dark:text-slate-100 mb-2 transition-colors">Persyaratan Aksesibilitas</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mb-4 transition-colors">Sebelum dapat memesan instrumen, pastikan Anda telah menyelesaikan tahap pendaftaran melalui ELSA dan melengkapi berkas administrasi berikut:</p>
+                
+                <div className="space-y-3 mb-5">
+                  <a href="https://short-url.cc/1uph5" target="_blank" rel="noopener noreferrer" className="flex items-start gap-2 text-xs text-blue-600 dark:text-blue-400 hover:underline">
+                    <span className="mt-0.5">📄</span> <span>Surat Penerimaan dari Kepala Pusat Riset (Khusus TA Mandiri)</span>
+                  </a>
+                  <a href="https://s.brin.go.id/m/NodinMahasiswaNonMBKM" target="_blank" rel="noopener noreferrer" className="flex items-start gap-2 text-xs text-blue-600 dark:text-blue-400 hover:underline">
+                    <span className="mt-0.5">📄</span> <span>Pengajuan Nodin MT (Khusus TA Mandiri)</span>
+                  </a>
+                  <a href="https://sites.google.com/view/aksesibilitas-laboratorium-26/home" target="_blank" rel="noopener noreferrer" className="flex items-start gap-2 text-xs text-blue-600 dark:text-blue-400 hover:underline">
+                    <span className="mt-0.5">🔗</span> <span>Formulir Aksesibilitas Laboratorium Terpadu</span>
+                  </a>
+                  <a href="https://bit.ly/pendataansiswapenelitian" target="_blank" rel="noopener noreferrer" className="flex items-start gap-2 text-xs text-blue-600 dark:text-blue-400 hover:underline">
+                    <span className="mt-0.5">📝</span> <span>Pendaftaran Jadwal Induksi Lab Offline</span>
+                  </a>
+                  <p className="flex items-start gap-2 text-xs text-slate-600 dark:text-slate-400">
+                    <span className="mt-0.5">🪪</span> <span>Pembuatan Nametag / ID Card (Dilakukan di Front Office)</span>
+                  </p>
                 </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mb-3 transition-colors">Syarat mutlak sebelum memulai aktivitas lab. Berisi panduan alat pelindung diri dan tata tertib.</p>
+
+                <hr className="border-slate-100 dark:border-slate-800 mb-4" />
+
+                <div className="flex justify-between items-center mb-3">
+                  <h4 className="font-bold text-sm text-slate-800 dark:text-slate-100">Induksi Keselamatan K3 (Online)</h4>
+                  {hasLulusK3 && <span className="bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 text-[10px] px-2 py-1 rounded font-bold uppercase transition-colors">Lulus</span>}
+                </div>
                 
                 {hasLulusK3 ? (
                   <div className="text-xs font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-100 dark:bg-emerald-900/30 px-3 py-2 rounded-lg inline-flex items-center gap-1.5 border border-emerald-200 dark:border-emerald-900/50 cursor-not-allowed transition-colors">
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 13l4 4L19 7"></path></svg>
-                    Telah Tersertifikasi
+                    Sertifikat Aktif
                   </div>
                 ) : (
-                  <Link href="/layanan/induksi" className="text-xs font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/30 px-3 py-1.5 rounded-lg inline-block hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors">
-                    Ikuti Induksi &rarr;
+                  <Link href="/layanan/induksi" className="text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 px-4 py-2 rounded-lg inline-block transition-colors shadow-sm">
+                    Mulai Tes K3 Online &rarr;
                   </Link>
                 )}
               </div>
@@ -123,7 +140,7 @@ export default async function LayananPage() {
               Layanan Internal BRIN
               {isInternal && <span className="bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 text-[10px] px-2 py-1 rounded uppercase tracking-widest transition-colors">Akses Anda</span>}
             </h2>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 transition-colors">Pintasan administrasi untuk peneliti internal.</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 transition-colors">Pintasan administrasi untuk periset internal.</p>
           </div>
 
           <div className="space-y-4">
@@ -137,7 +154,6 @@ export default async function LayananPage() {
               </div>
             </Link>
 
-            {/* Ruang untuk layanan tambahan di masa depan */}
             <div className="flex items-center gap-4 bg-white/50 dark:bg-slate-900/50 p-4 rounded-2xl border border-dashed border-slate-300 dark:border-slate-800 transition-colors duration-300">
               <div className="w-12 h-12 bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 rounded-xl flex items-center justify-center transition-colors">
                 <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7v8a2 2 0 002 2h6M8 7V5a2 2 0 012-2h4.586a1 1 0 01.707.293l4.414 4.414a1 1 0 01.293.707V15a2 2 0 01-2 2h-2M8 7H6a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2v-2"></path></svg>

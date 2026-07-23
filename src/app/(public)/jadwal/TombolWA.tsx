@@ -33,6 +33,6 @@ export default function TombolWA({ noHp, nama }: { noHp: string, nama: string })
       💬 Chat via WA
     </a>
   ) : (
-    <p className="mt-2 text-[10px] text-slate-400 italic">Login untuk menghubungi peneliti.</p>
+    <p className="mt-2 text-[10px] text-slate-400 italic">Login untuk menghubungi periset.</p>
   );
 }

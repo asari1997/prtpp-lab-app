@@ -223,7 +223,7 @@ export default function AlatForm({ initialData, id, opsiKategori = [], opsiLokas
             <div className="flex flex-col">
               <span className="text-sm font-bold text-slate-700 dark:text-slate-200 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">Bisa Digunakan Bersamaan</span>
               <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 transition-colors">
-                Izinkan beberapa peneliti memesan alat ini di rentang jam yang sama (misal: Freezer, Oven).
+                Izinkan beberapa periset memesan alat ini di rentang jam yang sama (misal: Freezer, Oven).
               </span>
             </div>
           </label>

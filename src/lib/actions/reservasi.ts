@@ -125,15 +125,18 @@ export async function submitReservasi(formData: FormData) {
   return { success: true };
 }
 
+// src/lib/actions/reservasi.ts
+
 export async function batalkanReservasi(reservasiId: string) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
 
   if (!user) return { success: false, message: 'Sesi habis.' };
 
+  // 1. Ambil data status dan jadwal rencana dari reservasi terkait
   const { data: currentData } = await supabase
     .from('jadwal_reservasi')
-    .select('status_reservasi')
+    .select('status_reservasi, waktu_mulai_rencana')
     .eq('id', reservasiId)
     .single();
 
@@ -143,6 +146,45 @@ export async function batalkanReservasi(reservasiId: string) {
     return { success: false, message: 'Reservasi yang sudah berjalan atau selesai tidak dapat dibatalkan.' };
   }
 
+  // =========================================================================
+  // IMPLEMENTASI SANKSI 3: PENALTI -5 POIN (PEMBATALAN MENDADAK)
+  // Rentang: < 1 jam sebelum mulai hingga 30 menit setelah mulai
+  // =========================================================================
+  if (currentData?.waktu_mulai_rencana) {
+    const now = new Date();
+    const waktuMulai = new Date(currentData.waktu_mulai_rencana);
+    
+    // Hitung batas waktu (dalam format waktu milidetik)
+    const batasSatuJamSebelum = new Date(waktuMulai.getTime() - (60 * 60 * 1000));
+    const batasTigaPuluhMenitSetelah = new Date(waktuMulai.getTime() + (30 * 60 * 1000));
+
+    // Jika waktu klik BATAL berada di dalam rentang "Mendadak" tersebut
+    if (now >= batasSatuJamSebelum && now <= batasTigaPuluhMenitSetelah) {
+      
+      // Ambil poin saat ini
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('poin_disiplin')
+        .eq('id', user.id)
+        .single();
+
+      if (profile) {
+        const poinSaatIni = profile.poin_disiplin ?? 100;
+        // Kurangi 5, gunakan Math.max agar poin tidak bisa minus di bawah 0
+        const poinBaru = Math.max(poinSaatIni - 5, 0); 
+        
+        // Eksekusi potong poin
+        await supabase
+          .from('profiles')
+          .update({ poin_disiplin: poinBaru })
+          .eq('id', user.id);
+      }
+    }
+  }
+
+  // =========================================================================
+  // 2. Eksekusi Pembatalan Reservasi
+  // =========================================================================
   const { error } = await supabase
     .from('jadwal_reservasi')
     .update({ status_reservasi: 'Batal' })

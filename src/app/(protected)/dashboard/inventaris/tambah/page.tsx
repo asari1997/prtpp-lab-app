@@ -4,9 +4,9 @@ import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import InventarisForm from '../../../../../components/ui/InventarisForm';
 
-export const metadata = { title: 'Tambah Bahan Proyek - Dasbor Peneliti' };
+export const metadata = { title: 'Tambah Bahan Proyek - Dasbor Periset' };
 
-export default async function PenelitiTambahInventarisPage() {
+export default async function PerisetTambahInventarisPage() {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
 
@@ -15,7 +15,7 @@ export default async function PenelitiTambahInventarisPage() {
   const { data: profile } = await supabase.from('profiles').select('tipe_user').eq('id', user.id).single();
   const isInternal = profile?.tipe_user?.toLowerCase().includes('internal');
 
-  // Tolak akses jika yang mencoba masuk adalah mahasiswa/peneliti eksternal
+  // Tolak akses jika yang mencoba masuk adalah mahasiswa/periset eksternal
   if (!isInternal) {
     redirect('/dashboard');
   }

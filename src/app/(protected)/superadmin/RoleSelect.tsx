@@ -34,7 +34,7 @@ export default function RoleSelect({ userId, currentRole, isSelf }: { userId: st
           'bg-slate-50 text-slate-600 border-slate-200'
         }`}
       >
-        <option value="user">User (Peneliti)</option>
+        <option value="user">User (Periset)</option>
         <option value="admin">Admin Lab</option>
         <option value="superadmin">Superadmin</option>
       </select>

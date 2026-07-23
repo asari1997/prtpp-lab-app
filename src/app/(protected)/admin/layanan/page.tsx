@@ -296,7 +296,7 @@ export default async function AdminLayananPage() {
                 <h3 className="font-bold text-slate-800 dark:text-slate-100 transition-colors">{req.profiles?.nama_lengkap}</h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mb-4 transition-colors">{req.profiles?.instansi}</p>
                 <div className="text-[11px] text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl mb-4 transition-colors">
-                  <p className="font-bold mb-1">Pernyataan Peneliti:</p>
+                  <p className="font-bold mb-1">Pernyataan Periset:</p>
                   <p>• Sudah membersihkan lab</p>
                   <p>• Sudah mengembalikan alat</p>
                   <p>• Sudah menyerahkan data</p>

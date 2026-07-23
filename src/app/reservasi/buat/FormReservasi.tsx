@@ -65,7 +65,7 @@ export default function FormReservasi({ alat, user, tanggalPilihanStr }: any) {
       {alat.bisa_digunakan_bersama && (
         <div className="p-4 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-900/50 rounded-xl text-xs flex items-center gap-3 transition-colors duration-300">
           <span className="text-lg">💡</span>
-          <span><strong>Informasi:</strong> Instrumen ini dapat digunakan bersamaan oleh beberapa peneliti. Memilih slot waktu yang sudah terisi oleh orang lain diperbolehkan.</span>
+          <span><strong>Informasi:</strong> Instrumen ini dapat digunakan bersamaan oleh beberapa periset. Memilih slot waktu yang sudah terisi oleh orang lain diperbolehkan.</span>
         </div>
       )}
 
@@ -132,7 +132,7 @@ export default function FormReservasi({ alat, user, tanggalPilihanStr }: any) {
         {/* PERBAIKAN: Sembunyikan teks penolakan sistem bentrok otomatis jika bisa digunakan bersama */}
         {!alat.bisa_digunakan_bersama && (
           <p className="text-[10px] text-center text-slate-400 dark:text-slate-500 mt-4 px-6 transition-colors">
-            Sistem akan menolak secara otomatis jika terdapat bentrok jadwal dengan peneliti lain.
+            Sistem akan menolak secara otomatis jika terdapat bentrok jadwal dengan periset lain.
           </p>
         )}
       </div>

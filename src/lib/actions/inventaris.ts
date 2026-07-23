@@ -22,7 +22,7 @@ export async function upsertInventaris(formData: FormData, id?: string) {
   const isInternal = profile?.tipe_user?.toLowerCase().includes('internal');
 
   if (!isAdmin && !isInternal) {
-    return { success: false, message: 'Akses ditolak. Hanya admin dan peneliti internal yang dapat menambah inventaris.' };
+    return { success: false, message: 'Akses ditolak. Hanya admin dan periset internal yang dapat menambah inventaris.' };
   }
 
   // 2. Logika Penentuan Kepemilikan (PENTING)
@@ -34,7 +34,7 @@ export async function upsertInventaris(formData: FormData, id?: string) {
     // Jika memilih Pribadi, kita tetapkan pemiliknya adalah user yang sedang login (bisa dikembangkan nanti pakai dropdown pilih user)
     pemilikId = kategoriKepemilikan === 'Pribadi/Proyek' ? user.id : null;
   } else {
-    // Jika Peneliti Internal biasa, PAKSA statusnya jadi 'Pribadi/Proyek' dan set pemiliknya ke dia sendiri
+    // Jika Periset Internal biasa, PAKSA statusnya jadi 'Pribadi/Proyek' dan set pemiliknya ke dia sendiri
     kategoriKepemilikan = 'Pribadi/Proyek';
     pemilikId = user.id;
   }

@@ -25,7 +25,7 @@ export default function Navbar() {
     { name: 'Katalog Alat', href: '/' },
     { name: 'Cek Inventaris', href: '/inventaris' },
     { name: 'Jadwal Penggunaan', href: '/jadwal' },
-    { name: 'Layanan Administrasi', href: '/layanan' },
+    { name: 'Pusat Informasi', href: '/layanan' },
   ];
 
   // ==========================================
@@ -225,7 +225,7 @@ export default function Navbar() {
                           onClick={() => setIsProfileDropdownOpen(false)}
                           className="px-3 py-2 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800 rounded-xl transition-colors"
                         >
-                          Dasbor Peneliti
+                          Dasbor Periset
                         </Link>
 
                         {isAdmin && (
@@ -305,7 +305,7 @@ export default function Navbar() {
               <span className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-2">Menu Akun</span>
               
               <Link href="/dashboard" onClick={() => setIsMobileMenuOpen(false)} className="text-sm font-bold text-slate-700 dark:text-slate-200 py-2 hover:text-blue-500 transition-colors">
-                Dasbor Peneliti
+                Dasbor Periset
               </Link>
 
               {isAdmin && (

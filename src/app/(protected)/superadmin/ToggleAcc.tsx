@@ -29,7 +29,7 @@ export default function ToggleAcc({ isWajibAcc }: { isWajibAcc: boolean }) {
         <span className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed transition-colors">
           {localToggle 
             ? 'Aktif: Semua pengajuan (internal maupun eksternal) WAJIB mendapat persetujuan akhir dari Admin Lab.' 
-            : 'Nonaktif: Peneliti internal OTOMATIS disetujui (Auto-Approve). Peneliti eksternal hanya butuh ACC Host.'}
+            : 'Nonaktif: Periset internal OTOMATIS disetujui (Auto-Approve). Periset eksternal hanya butuh ACC Host.'}
         </span>
       </div>
       <button 

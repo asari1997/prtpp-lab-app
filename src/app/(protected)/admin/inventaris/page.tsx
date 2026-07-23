@@ -59,7 +59,7 @@ export default async function AdminInventarisPage() {
       <div className="flex justify-between items-end mb-8 gap-4">
         <div>
           <h1 className="text-3xl font-extrabold text-slate-800 dark:text-slate-100 tracking-tight transition-colors">Manajemen Inventaris</h1>
-          <p className="text-slate-500 dark:text-slate-400 mt-1 transition-colors">Kelola stok bahan habis pakai dan proses permintaan peneliti.</p>
+          <p className="text-slate-500 dark:text-slate-400 mt-1 transition-colors">Kelola stok bahan habis pakai dan proses permintaan periset.</p>
         </div>
         <Link 
           href="/admin/inventaris/tambah" 

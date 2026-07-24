@@ -2,10 +2,10 @@
 'use server';
 
 import { createClient } from '../supabase/server';
+import { createClient as createSupabaseAdmin } from '@supabase/supabase-js'; // Import client khusus admin untuk bypass RLS
 import { redirect } from 'next/navigation';
-import { revalidatePath } from 'next/cache'; // 1. TAMBAHKAN IMPORT INI
+import { revalidatePath } from 'next/cache'; 
 
-// src/lib/actions/auth.ts
 export async function loginAction(formData: FormData) {
   const supabase = await createClient();
   const email = formData.get('email') as string;
@@ -163,20 +163,45 @@ export async function getResearchers() {
   return data;
 }
 
-export async function updateStatusAkunBimbingan(userId: string, keputusan: 'Setuju' | 'Tolak') {
+export async function updateStatusAkunBimbingan(targetUserId: string, keputusan: 'Setuju' | 'Tolak') {
+  // 1. Inisialisasi client user reguler untuk memeriksa siapa yang sedang login
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
+
   if (!user) return { success: false, message: 'Tidak ada akses.' };
 
+  // 2. Validasi Keamanan: Pastikan user yang klik tombol BENAR-BENAR host dari mahasiswa tersebut
+  const { data: targetProfile, error: targetError } = await supabase
+    .from('profiles')
+    .select('host_id')
+    .eq('id', targetUserId)
+    .single();
+
+  if (targetError || targetProfile?.host_id !== user.id) {
+    return { 
+      success: false, 
+      message: 'Akses ditolak: Anda bukan pembimbing/host yang ditunjuk untuk periset ini.' 
+    };
+  }
+
+  // 3. Tentukan status rute selanjutnya
   const statusBaru = keputusan === 'Setuju' ? 'Menunggu Verifikasi Admin' : 'Ditolak';
 
-  const { error } = await supabase
+  // 4. EKSEKUSI BYPASS RLS MENGGUNAKAN SERVICE ROLE KEY
+  const supabaseAdmin = createSupabaseAdmin(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY! // Pastikan variabel env ini ada di .env.local Anda
+  );
+
+  const { error: updateError } = await supabaseAdmin
     .from('profiles')
     .update({ status_akun: statusBaru })
-    .eq('id', userId)
-    .eq('host_id', user.id); 
+    .eq('id', targetUserId);
 
-  if (error) return { success: false, message: error.message };
+  if (updateError) {
+    return { success: false, message: updateError.message };
+  }
+
   return { success: true };
 }
 

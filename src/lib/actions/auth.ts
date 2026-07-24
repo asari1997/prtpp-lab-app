@@ -164,45 +164,61 @@ export async function getResearchers() {
 }
 
 export async function updateStatusAkunBimbingan(targetUserId: string, keputusan: 'Setuju' | 'Tolak') {
-  // 1. Inisialisasi client user reguler untuk memeriksa siapa yang sedang login
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  try {
+    // 1. Inisialisasi client user reguler untuk memeriksa siapa yang sedang login
+    const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
 
-  if (!user) return { success: false, message: 'Tidak ada akses.' };
+    if (!user) return { success: false, message: 'Tidak ada akses.' };
 
-  // 2. Validasi Keamanan: Pastikan user yang klik tombol BENAR-BENAR host dari mahasiswa tersebut
-  const { data: targetProfile, error: targetError } = await supabase
-    .from('profiles')
-    .select('host_id')
-    .eq('id', targetUserId)
-    .single();
+    // 2. Validasi Keamanan
+    const { data: targetProfile, error: targetError } = await supabase
+      .from('profiles')
+      .select('host_id')
+      .eq('id', targetUserId)
+      .single();
 
-  if (targetError || targetProfile?.host_id !== user.id) {
-    return { 
-      success: false, 
-      message: 'Akses ditolak: Anda bukan pembimbing/host yang ditunjuk untuk periset ini.' 
-    };
+    if (targetError || targetProfile?.host_id !== user.id) {
+      return { 
+        success: false, 
+        message: 'Akses ditolak: Anda bukan pembimbing/host yang ditunjuk untuk periset ini.' 
+      };
+    }
+
+    // 3. Tentukan status rute selanjutnya
+    const statusBaru = keputusan === 'Setuju' ? 'Menunggu Verifikasi Admin' : 'Ditolak';
+
+    // 4. Pengecekan Keberadaan Kunci Rahasia
+    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!serviceRoleKey) {
+      console.error("CRITICAL ERROR: SUPABASE_SERVICE_ROLE_KEY tidak ditemukan di environment variables!");
+      return { 
+        success: false, 
+        message: 'Terjadi kesalahan konfigurasi server (Kunci Admin hilang). Hubungi Superadmin.' 
+      };
+    }
+
+    // 5. EKSEKUSI BYPASS RLS MENGGUNAKAN SERVICE ROLE KEY
+    const supabaseAdmin = createSupabaseAdmin(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      serviceRoleKey
+    );
+
+    const { error: updateError } = await supabaseAdmin
+      .from('profiles')
+      .update({ status_akun: statusBaru })
+      .eq('id', targetUserId);
+
+    if (updateError) {
+      return { success: false, message: updateError.message };
+    }
+
+    return { success: true };
+
+  } catch (error: any) {
+    console.error("Unhandled error di updateStatusAkunBimbingan:", error);
+    return { success: false, message: 'Terjadi kesalahan sistem yang tidak terduga.' };
   }
-
-  // 3. Tentukan status rute selanjutnya
-  const statusBaru = keputusan === 'Setuju' ? 'Menunggu Verifikasi Admin' : 'Ditolak';
-
-  // 4. EKSEKUSI BYPASS RLS MENGGUNAKAN SERVICE ROLE KEY
-  const supabaseAdmin = createSupabaseAdmin(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY! // Pastikan variabel env ini ada di .env.local Anda
-  );
-
-  const { error: updateError } = await supabaseAdmin
-    .from('profiles')
-    .update({ status_akun: statusBaru })
-    .eq('id', targetUserId);
-
-  if (updateError) {
-    return { success: false, message: updateError.message };
-  }
-
-  return { success: true };
 }
 
 export async function submitInduksiK3(userId: string, skor: number) {

@@ -12,6 +12,7 @@ import BebasLabActionButtons from './BebasLabActionButtons';
 import VerifikasiAkunButtons from './VerifikasiAkunButtons';
 import StokProyekList from './StokProyekList';
 import PanelPermintaanDanArsip from './PanelPermintaanDanArsip';
+import EditProfileModal from './EditProfileModal';
 
 export const dynamic = 'force-dynamic';
 
@@ -99,12 +100,15 @@ export default async function DashboardPage() {
       {/* HEADER PROFIL */}
       <div className={`rounded-3xl p-8 border shadow-sm mb-10 flex flex-col md:flex-row justify-between items-center gap-6 relative transition-colors duration-300 ${isInternal ? 'bg-emerald-900 dark:bg-emerald-950 border-emerald-800 dark:border-emerald-900' : 'bg-blue-900 dark:bg-blue-950 border-blue-800 dark:border-blue-900'}`}>
         
-        {/* Dekorasi Latar Belakang (Dipisah agar overflow-hidden tidak memotong Tooltip) */}
+        {/* 2. PANGGIL KOMPONEN EDIT PROFILE DI SINI (Di kanan atas card) */}
+        <EditProfileModal profile={profile} />
+
+        {/* Dekorasi Latar Belakang */}
         <div className="absolute inset-0 overflow-hidden rounded-3xl pointer-events-none">
           <div className="absolute top-0 right-0 w-64 h-64 bg-white opacity-5 rounded-full -translate-y-1/2 translate-x-1/3"></div>
         </div>
 
-        <div className="flex items-center gap-6 z-10 w-full md:w-auto relative">
+        <div className="flex items-center gap-6 z-10 w-full md:w-auto relative mt-4 md:mt-0"> {/* Tambah mt-4 untuk layar HP agar tidak menabrak tombol Edit */}
           
           {/* AVATAR */}
           <div className={`w-20 h-20 rounded-full flex items-center justify-center text-3xl font-extrabold shadow-xl border-4 shrink-0 transition-colors ${isInternal ? 'bg-emerald-100 text-emerald-700 border-emerald-700 dark:border-emerald-800' : 'bg-blue-100 text-blue-700 border-blue-700 dark:border-blue-800'}`}>

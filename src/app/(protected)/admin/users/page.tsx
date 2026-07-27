@@ -14,6 +14,9 @@ export default async function AdminUsersPage() {
     redirect('/');
   }
 
+  // Cek apakah user saat ini adalah superadmin
+  const isSuperadmin = profile?.role === 'superadmin';
+
   // Mengambil semua profil, diurutkan agar yang "Menunggu Verifikasi" tampil paling atas
   const { data: users } = await supabase
     .from('profiles')
@@ -30,6 +33,14 @@ export default async function AdminUsersPage() {
       <div className="mb-8">
         <h1 className="text-3xl font-extrabold text-slate-800 dark:text-slate-100 tracking-tight transition-colors">Verifikasi Pengguna</h1>
         <p className="text-slate-500 dark:text-slate-400 mt-1 transition-colors">Kelola akses akun periset dan mahasiswa yang terdaftar di sistem.</p>
+        
+        {/* Peringatan visual jika yang login adalah admin biasa */}
+        {!isSuperadmin && (
+          <div className="mt-4 inline-flex items-center gap-2 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-900/50 px-4 py-2 rounded-xl text-amber-700 dark:text-amber-400 text-xs font-bold transition-colors">
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+            Akses Verifikasi Akun hanya tersedia untuk Role Superadmin.
+          </div>
+        )}
       </div>
 
       <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm transition-colors duration-300">
@@ -67,8 +78,15 @@ export default async function AdminUsersPage() {
                   </td>
                   <td className="p-5 text-center">
                     <div className="flex justify-center">
+                      {/* LOGIKA PERUBAHAN: Hanya render VerifyButtons jika isSuperadmin == true */}
                       {u.status_akun === 'Menunggu Verifikasi Admin' ? (
-                        <VerifyButtons userId={u.id} />
+                        isSuperadmin ? (
+                          <VerifyButtons userId={u.id} />
+                        ) : (
+                          <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase italic transition-colors">
+                            Menunggu Superadmin
+                          </span>
+                        )
                       ) : (
                         <span className="text-xs font-bold text-slate-400 dark:text-slate-500 italic transition-colors">Terverifikasi</span>
                       )}

@@ -19,7 +19,8 @@ export async function submitReservasi(formData: FormData) {
   // =========================================================================
   const { data: profile } = await supabase
     .from('profiles')
-    .select('tipe_user, host_id, poin_disiplin')
+    // TAMBAHAN: Tarik status_akun dan lulus_k3 juga
+    .select('tipe_user, host_id, poin_disiplin, status_akun, lulus_k3')
     .eq('id', user.id)
     .single();
 
@@ -30,6 +31,18 @@ export async function submitReservasi(formData: FormData) {
     return { 
       success: false, 
       message: 'Sistem menolak reservasi: Akun Anda ditangguhkan sementara karena reputasi kedisiplinan di bawah 30. Silakan menghadap Admin Lab.' 
+    };
+  }
+
+  // =========================================================================
+  // LAPIS 3: PENCEGATAN SERVER ACTION UNTUK USER EKSTERNAL BELUM LULUS
+  // =========================================================================
+  const isEksternal = profile?.tipe_user?.toLowerCase().includes('eksternal') || profile?.tipe_user?.toLowerCase().includes('mahasiswa');
+  
+  if (isEksternal && (profile?.status_akun !== 'Aktif' || !profile?.lulus_k3)) {
+    return { 
+      success: false, 
+      message: 'Akses Ditolak: Anda belum lulus Induksi K3 atau akun belum diverifikasi sepenuhnya.' 
     };
   }
 
@@ -90,8 +103,6 @@ export async function submitReservasi(formData: FormData) {
   // =========================================================================
   const { data: setting } = await supabase.from('pengaturan_sistem').select('wajib_acc_admin').eq('id', 1).single();
 
-  const isEksternal = profile?.tipe_user?.toLowerCase().includes('eksternal') || profile?.tipe_user?.toLowerCase().includes('mahasiswa');
-  
   // Wajib ACC Admin jika: Global ON || Alat Spesifik ON || Reputasi User < 60
   const butuhAccAdmin = setting?.wajib_acc_admin || alat?.wajib_acc_admin || poin < 60;
 

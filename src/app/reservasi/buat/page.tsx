@@ -27,6 +27,16 @@ export default async function BuatReservasiPage({
   const alat = alatRes.data;
   const profil = profileRes.data;
 
+  // ====================================================================
+  // LAPIS 2: PENCEGATAN AKSES HALAMAN UNTUK USER EKSTERNAL BELUM LULUS
+  // ====================================================================
+  const isEksternal = profil?.tipe_user?.toLowerCase().includes('eksternal') || profil?.tipe_user?.toLowerCase().includes('mahasiswa');
+  
+  if (isEksternal && (profil?.status_akun !== 'Aktif' || !profil?.lulus_k3)) {
+    // Tendang kembali ke dasbor jika belum berhak (status belum aktif / belum lulus K3)
+    redirect('/dashboard?error=akses_ditolak'); 
+  }
+
   return (
     <div className="max-w-4xl mx-auto px-4 py-12 pb-32 transition-colors duration-300">
       <div className="mb-8">

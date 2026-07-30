@@ -31,6 +31,8 @@ export default async function DashboardPage() {
   const isInternal = profile.tipe_user?.toLowerCase().includes('internal');
   const isEksternal = profile?.tipe_user?.toLowerCase().includes('eksternal') || profile?.tipe_user?.toLowerCase().includes('mahasiswa');
 
+  const isAksesTerkunci = isEksternal && (profile?.status_akun !== 'Aktif' || !profile?.lulus_k3);
+
   let namaHost = '-';
   if (!isInternal && profile.host_id) {
     const { data: hostData } = await supabase.from('profiles').select('nama_lengkap').eq('id', profile.host_id).single();
@@ -95,20 +97,21 @@ export default async function DashboardPage() {
   const statusPoin = poin >= 80 ? 'Sangat Baik' : poin >= 60 ? 'Hati-hati' : 'Buruk';
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-10 pb-20 transition-colors duration-300">
-      
+    <div className="max-w-7xl mx-auto px-4 py-10 pb-20 transition-colors duration-300 overflow-x-hidden md:overflow-visible">
+      {/* 1. PERBAIKAN: Tambahkan overflow-x-hidden untuk mencegah scroll horizontal di mobile */}      
       {/* HEADER PROFIL */}
       <div className={`rounded-3xl p-8 border shadow-sm mb-10 flex flex-col md:flex-row justify-between items-center gap-6 relative transition-colors duration-300 ${isInternal ? 'bg-emerald-900 dark:bg-emerald-950 border-emerald-800 dark:border-emerald-900' : 'bg-blue-900 dark:bg-blue-950 border-blue-800 dark:border-blue-900'}`}>
         
-        {/* 2. PANGGIL KOMPONEN EDIT PROFILE DI SINI (Di kanan atas card) */}
+        {/* PANGGIL KOMPONEN EDIT PROFILE DI SINI (Di kanan atas card) */}
         <EditProfileModal profile={profile} />
 
-        {/* Dekorasi Latar Belakang */}
-        <div className="absolute inset-0 overflow-hidden rounded-3xl pointer-events-none">
+        {/* Dekorasi Latar Belakang (z-0 agar di belakang) */}
+        <div className="absolute inset-0 overflow-hidden rounded-3xl pointer-events-none z-0">
           <div className="absolute top-0 right-0 w-64 h-64 bg-white opacity-5 rounded-full -translate-y-1/2 translate-x-1/3"></div>
         </div>
 
-        <div className="flex items-center gap-6 z-10 w-full md:w-auto relative mt-4 md:mt-0"> {/* Tambah mt-4 untuk layar HP agar tidak menabrak tombol Edit */}
+        {/* Kontainer Kiri (Avatar & Info) - Pastikan z-index lebih tinggi dari dekorasi */}
+        <div className="flex items-center gap-6 z-10 w-full md:w-auto relative mt-4 md:mt-0">
           
           {/* AVATAR */}
           <div className={`w-20 h-20 rounded-full flex items-center justify-center text-3xl font-extrabold shadow-xl border-4 shrink-0 transition-colors ${isInternal ? 'bg-emerald-100 text-emerald-700 border-emerald-700 dark:border-emerald-800' : 'bg-blue-100 text-blue-700 border-blue-700 dark:border-blue-800'}`}>
@@ -134,11 +137,17 @@ export default async function DashboardPage() {
                 <p className="text-blue-100/80 font-medium text-sm">{profile.instansi} • {profile.jenjang_eksternal}</p>
               )}
 
-              {/* LENCANA REPUTASI DENGAN EFEK HOVER TOOLTIP */}
-              <div className="relative group flex items-center">
+              {/* LENCANA REPUTASI DENGAN EFEK HOVER & FOCUS TOOLTIP */}
+              {/* PERBAIKAN: Gunakan tabIndex="0" agar bisa difokuskan (diklik) di mobile */}
+              {/* PERBAIKAN: Tambahkan group-focus-within agar tooltip muncul saat elemen ini difokuskan */}
+              <div 
+                className="relative group flex items-center" 
+                tabIndex={0} 
+                aria-haspopup="true"
+              >
                 
                 {/* Lencana Pemicu */}
-                <div className="flex items-center gap-1.5 bg-slate-900/40 hover:bg-slate-900/60 px-3 py-1 rounded-lg border border-white/10 backdrop-blur-sm cursor-help transition-all duration-300">
+                <div className="flex items-center gap-1.5 bg-slate-900/40 hover:bg-slate-900/60 focus:bg-slate-900/60 px-3 py-1 rounded-lg border border-white/10 backdrop-blur-sm cursor-help transition-all duration-300 outline-none">
                   <span className="text-sm">⭐</span>
                   <span className={`text-xs font-bold ${colorPoin}`}>
                     {poin} / 100 <span className="hidden sm:inline">({statusPoin})</span>
@@ -146,7 +155,8 @@ export default async function DashboardPage() {
                 </div>
 
                 {/* Pop-up Tooltip Detail Penilaian */}
-                <div className="absolute left-0 sm:left-auto sm:right-0 top-full mt-3 w-[320px] bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 p-5 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-300 z-50 text-left pointer-events-auto origin-top-left sm:origin-top-right transform scale-95 group-hover:scale-100">
+                {/* 3. PERBAIKAN: Posisi untuk Mobile, z-[60] (sangat tinggi) agar di atas tombol, group-focus-within */}
+                <div className="absolute left-1/2 -translate-x-1/2 sm:translate-x-0 sm:left-auto sm:right-0 top-full mt-3 w-[280px] sm:w-[320px] bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 p-5 opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-all duration-300 z-[60] text-left pointer-events-auto origin-top sm:origin-top-right transform scale-95 group-hover:scale-100 group-focus-within:scale-100">
                   <h4 className="text-sm font-extrabold text-slate-800 dark:text-slate-100 mb-3 border-b border-slate-100 dark:border-slate-800 pb-2 transition-colors">
                     Sistem Reputasi Kedisiplinan
                   </h4>
@@ -189,9 +199,28 @@ export default async function DashboardPage() {
           </div>
         </div>
 
-        <div className="flex gap-3 z-10 w-full md:w-auto relative">
-          <Link href="/" className="flex-1 md:flex-none text-center bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 px-6 py-3 rounded-xl text-sm font-bold hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors shadow-lg">+ Reservasi Alat</Link>
-          {isInternal && <Link href="/dashboard/inventaris/tambah" className="flex-1 md:flex-none text-center bg-emerald-500 dark:bg-emerald-600 text-emerald-950 dark:text-white px-6 py-3 rounded-xl text-sm font-bold hover:bg-emerald-400 dark:hover:bg-emerald-500 transition-colors shadow-lg">+ Stok Bahan</Link>}
+        {/* Kontainer Tombol Kanan (Aksi) */}
+        <div className="flex gap-3 z-0 w-full md:w-auto relative mt-4 md:mt-0">
+          
+          {isAksesTerkunci ? (
+            <button 
+              disabled 
+              className="flex-1 md:flex-none text-center bg-slate-200 dark:bg-slate-800/50 text-slate-400 dark:text-slate-500 px-6 py-3 rounded-xl text-sm font-bold cursor-not-allowed border border-slate-200 dark:border-slate-800"
+              title="Akun belum diverifikasi atau belum lulus induksi K3."
+            >
+              🔒 Reservasi Alat
+            </button>
+          ) : (
+            <Link href="/" className="flex-1 md:flex-none text-center bg-slate-800 text-white dark:bg-slate-800 dark:text-slate-100 px-6 py-3 rounded-xl text-sm font-bold hover:bg-slate-700 dark:hover:bg-slate-700 transition-colors shadow-lg border border-slate-700/50">
+              + Reservasi Alat
+            </Link>
+          )}
+
+          {isInternal && (
+            <Link href="/dashboard/inventaris/tambah" className="flex-1 md:flex-none text-center bg-emerald-500 dark:bg-emerald-600 text-emerald-950 dark:text-white px-6 py-3 rounded-xl text-sm font-bold hover:bg-emerald-400 dark:hover:bg-emerald-500 transition-colors shadow-lg border border-emerald-400/50">
+              + Stok Bahan
+            </Link>
+          )}
         </div>
       </div>
 

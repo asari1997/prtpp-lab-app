@@ -18,6 +18,9 @@ export default function AlatForm({ initialData, id, opsiKategori = [], opsiLokas
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
 
+  // State untuk kontrol input Multi-hari
+  const [isMultiHari, setIsMultiHari] = useState(initialData?.izin_multihari ?? false);
+
   // =========================================================================
   // LOGIKA KOMPRESI INTERATIF (Target Sizing: 50 KB - 80 KB)
   // =========================================================================
@@ -190,7 +193,7 @@ export default function AlatForm({ initialData, id, opsiKategori = [], opsiLokas
         </div>
 
         {/* =========================================================================
-            PENGATURAN ATURAN BISNIS ALAT (Wajib ACC & Penggunaan Bersama)
+            PENGATURAN ATURAN BISNIS ALAT
             ========================================================================= */}
         <div className="md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-6 p-5 bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-200 dark:border-slate-700/50 transition-colors duration-300 mt-2">
           
@@ -227,6 +230,43 @@ export default function AlatForm({ initialData, id, opsiKategori = [], opsiLokas
               </span>
             </div>
           </label>
+
+          {/* OPSI MULTI-HARI */}
+          <div className="md:col-span-2 border-t border-slate-200 dark:border-slate-700/50 pt-5 mt-2">
+            <label className="flex items-start gap-3 cursor-pointer group mb-4">
+              <div className="relative flex items-center pt-0.5">
+                <input
+                  type="checkbox"
+                  name="izin_multihari"
+                  checked={isMultiHari}
+                  onChange={(e) => setIsMultiHari(e.target.checked)}
+                  className="w-5 h-5 rounded border-slate-300 dark:border-slate-600 text-purple-600 focus:ring-purple-600 dark:bg-slate-900 cursor-pointer"
+                />
+              </div>
+              <div className="flex flex-col">
+                <span className="text-sm font-bold text-slate-700 dark:text-slate-200 group-hover:text-purple-600 dark:group-hover:text-purple-400 transition-colors">Izin Reservasi Multi-hari</span>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 transition-colors">
+                  Izinkan periset memesan alat ini untuk beberapa hari berturut-turut dalam satu kali pengajuan.
+                </span>
+              </div>
+            </label>
+
+            {isMultiHari && (
+              <div className="ml-8 animate-in fade-in slide-in-from-top-2 duration-300">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">Maksimal Hari Reservasi</label>
+                <input
+                  type="number"
+                  name="maksimal_hari_reservasi"
+                  min="2"
+                  max="60"
+                  defaultValue={initialData?.maksimal_hari_reservasi || 5}
+                  required={isMultiHari}
+                  className="w-full md:w-1/3 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-purple-500 outline-none text-sm transition-colors duration-300 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                />
+                <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1.5">Batasi rentang hari maksimal dalam satu kali ajuan (contoh: 5 hari).</p>
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="md:col-span-2 mt-2">

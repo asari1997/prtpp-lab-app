@@ -80,11 +80,13 @@ export async function upsertAlat(formData: FormData, id?: string) {
   const spekValue = formData.get('spek_value') as string;
 
   // =========================================================================
-  // PERBAIKAN: Tangkap Nilai Checkbox Aturan Bisnis Instrumen Baru
-  // Checkbox HTML bernilai 'on' jika dicentang, dan null jika kosong
+  // PERBAIKAN: Tangkap Nilai Checkbox Aturan Bisnis & Multi-hari
   // =========================================================================
   const wajibAccAdmin = formData.get('wajib_acc_admin') === 'on';
   const bisaDigunakanBersama = formData.get('bisa_digunakan_bersama') === 'on';
+  const izinMultihari = formData.get('izin_multihari') === 'on';
+  const maksimalHariRaw = formData.get('maksimal_hari_reservasi');
+  const maksimalHari = maksimalHariRaw ? parseInt(maksimalHariRaw as string, 10) : 1;
 
   // 3. Susun Objek Spesifikasi
   const spesifikasiObj: any = { 
@@ -105,8 +107,10 @@ export async function upsertAlat(formData: FormData, id?: string) {
     status_operasional: statusOp,
     spesifikasi: spesifikasiObj,
     parameter_logbook: parameter_logbook,
-    wajib_acc_admin: wajibAccAdmin,          // <-- MASUKKAN KE DATA UTAMA
-    bisa_digunakan_bersama: bisaDigunakanBersama // <-- MASUKKAN KE DATA UTAMA
+    wajib_acc_admin: wajibAccAdmin,          
+    bisa_digunakan_bersama: bisaDigunakanBersama, 
+    izin_multihari: izinMultihari,               // <-- TAMBAHAN BARU
+    maksimal_hari_reservasi: maksimalHari        // <-- TAMBAHAN BARU
   };
 
   // 4. Simpan ke Database

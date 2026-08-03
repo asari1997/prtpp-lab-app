@@ -2,7 +2,7 @@
 import { createClient } from '../../../../lib/supabase/server';
 import { CheckCircle, XCircle } from 'lucide-react';
 
-export const metadata = { title: 'Verifikasi Dokumen - PRTPP Lab' };
+export const metadata = { title: 'Verifikasi Dokumen - ORPPLabGK' };
 
 // PERBAIKAN: Definisikan interface props rute dinamis Next.js secara eksplisit
 interface VerifyPageProps {
@@ -28,7 +28,7 @@ export default async function VerifyBebasLabPage({ params }: VerifyPageProps) {
           <XCircle className="w-16 h-16 text-red-500 mx-auto mb-4" />
           <h1 className="text-xl font-extrabold text-slate-900 dark:text-slate-100 transition-colors">Dokumen Tidak Valid</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-2 transition-colors">
-            Data referensi surat tidak ditemukan di sistem PRTPP Lab. Dokumen ini mungkin tidak asli, salah tautan, atau telah dibatalkan oleh pihak laboratorium.
+            Data referensi surat tidak ditemukan di sistem ORPPLabGK. Dokumen ini mungkin tidak asli, salah tautan, atau telah dibatalkan oleh pihak laboratorium.
           </p>
         </div>
       </div>

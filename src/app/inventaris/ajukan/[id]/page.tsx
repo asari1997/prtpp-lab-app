@@ -85,7 +85,7 @@ export default async function AjukanInventarisPage({
               Stok Tersedia: <span className="font-bold text-emerald-600 dark:text-emerald-400">{barang.stok} {barang.satuan}</span>
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 transition-colors">
-              Kepemilikan: {barang.kategori_kepemilikan === 'Fasilitas Lab' ? 'Laboratorium PRTPP' : barang.profiles?.nama_lengkap}
+              Kepemilikan: {barang.kategori_kepemilikan === 'Fasilitas Lab' ? 'Laboratorium Proses Pangan Gunungkidul' : barang.profiles?.nama_lengkap}
             </p>
           </div>
         </div>

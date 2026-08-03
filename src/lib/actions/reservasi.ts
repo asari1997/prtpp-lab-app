@@ -183,18 +183,19 @@ export async function batalkanReservasi(reservasiId: string) {
 
   // =========================================================================
   // IMPLEMENTASI SANKSI 3: PENALTI -5 POIN (PEMBATALAN MENDADAK)
-  // Rentang: < 1 jam sebelum mulai hingga 30 menit setelah mulai
+  // Syarat 1: Status ajuan SUDAH DISETUJUI
+  // Syarat 2: Rentang: < 2 jam sebelum mulai hingga 30 menit setelah mulai
   // =========================================================================
-  if (currentData?.waktu_mulai_rencana) {
+  if (currentData?.waktu_mulai_rencana && currentData.status_reservasi === 'Disetujui') {
     const now = new Date();
     const waktuMulai = new Date(currentData.waktu_mulai_rencana);
     
-    // Hitung batas waktu (dalam format waktu milidetik)
-    const batasSatuJamSebelum = new Date(waktuMulai.getTime() - (60 * 60 * 1000));
+    // Hitung batas waktu (dalam format milidetik)
+    const batasDuaJamSebelum = new Date(waktuMulai.getTime() - (2 * 60 * 60 * 1000));
     const batasTigaPuluhMenitSetelah = new Date(waktuMulai.getTime() + (30 * 60 * 1000));
 
     // Jika waktu klik BATAL berada di dalam rentang "Mendadak" tersebut
-    if (now >= batasSatuJamSebelum && now <= batasTigaPuluhMenitSetelah) {
+    if (now >= batasDuaJamSebelum && now <= batasTigaPuluhMenitSetelah) {
       
       // Ambil poin saat ini
       const { data: profile } = await supabase
@@ -204,8 +205,9 @@ export async function batalkanReservasi(reservasiId: string) {
         .single();
 
       if (profile) {
-        const poinSaatIni = profile.poin_disiplin ?? 100;
-        // Kurangi 5, gunakan Math.max agar poin tidak bisa minus di bawah 0
+        // Ganti 10000 jika Anda sudah mengimplementasikan skala poin puluhan ribu
+        const poinSaatIni = profile.poin_disiplin ?? 100; 
+        // Kurangi 5, gunakan Math.max agar poin tidak minus
         const poinBaru = Math.max(poinSaatIni - 5, 0); 
         
         // Eksekusi potong poin
@@ -277,6 +279,11 @@ export async function submitLogbook(formData: FormData, reservasiId: string) {
   const kondisi_akhir = formData.get('kondisi_akhir') as string;
   const catatan_kendala = formData.get('catatan_kendala') as string;
   
+  // Tangkap nilai ulasan
+  const rating_alat = parseInt(formData.get('rating_alat') as string) || null;
+  const rating_layanan = parseInt(formData.get('rating_layanan') as string) || null;
+  const ulasan_teks = formData.get('ulasan_teks') as string || null;
+  
   const parameter_values: Record<string, string> = {};
   formData.forEach((value, key) => {
     if (key.startsWith('param_')) {
@@ -294,11 +301,15 @@ export async function submitLogbook(formData: FormData, reservasiId: string) {
 
   if (logError) return { success: false, message: logError.message };
 
+  // Update status, waktu selesai aktual, DAN masukan ulasan (rating & teks)
   const { error: resError } = await supabase
     .from('jadwal_reservasi')
     .update({ 
       status_reservasi: 'Selesai',
-      waktu_selesai_aktual: new Date().toISOString()
+      waktu_selesai_aktual: new Date().toISOString(),
+      rating_alat,
+      rating_layanan,
+      ulasan_teks
     })
     .eq('id', reservasiId);
 

@@ -3,7 +3,7 @@ import { createClient } from '../../lib/supabase/server';
 import InventarisList from './InventarisList';
 
 export const metadata = {
-  title: 'Cek Inventaris - PRTPP Lab',
+  title: 'Cek Inventaris - ORPPLabGK',
   description: 'Sistem informasi stok bahan habis pakai dan inventaris laboratorium.',
 };
 

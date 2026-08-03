@@ -142,10 +142,10 @@ export default function Navbar() {
             />
             <div className="flex flex-col leading-tight">
               <span className="text-xl font-extrabold text-blue-800 dark:text-blue-500 tracking-tight transition-colors">
-                PRTPP<span className="text-blue-500 dark:text-blue-400">Lab</span>
+                ORPPLab<span className="text-blue-500 dark:text-blue-400">GK</span>
               </span>
               <span className="text-[10px] text-gray-500 dark:text-slate-400 font-semibold uppercase tracking-wider transition-colors">
-                Pusat Riset Teknologi dan Proses Pangan
+                Laboratorium Proses Pangan Gunungkidul
               </span>
             </div>
           </Link>

@@ -40,7 +40,7 @@ export default function UserAccessControls({
   };
 
   const handleConfirm = async () => {
-    if (password !== 'apresiasiTUNTUTAN') {
+    if (password !== '17081945') {
       setError('Password otorisasi salah!');
       return;
     }

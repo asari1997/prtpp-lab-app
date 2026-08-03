@@ -53,7 +53,7 @@ export default async function RisetSelesaiPage() {
         <div className="space-y-4 text-slate-600 dark:text-slate-400 mb-10 transition-colors">
           <p className="transition-colors">
             Halo <span className="font-bold text-slate-900 dark:text-slate-200">{profile?.nama_lengkap}</span>, 
-            terima kasih atas dedikasi Anda selama melakukan perisetan di PRTPP Lab.
+            terima kasih atas dedikasi Anda selama melakukan perisetan di ORPPLabGK.
           </p>
           
           {bebasLab ? (

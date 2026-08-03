@@ -21,12 +21,11 @@ export default async function AdminReservasiPage(props: {
 
   const searchParams = await props.searchParams;
   const filterLokasi = searchParams?.lokasi || '';
+  const filterStatus = searchParams?.status || ''; // <-- Filter Status Baru
   
-  // Ambil halaman saat ini dari URL (Default: 1)
   const currentPage = Number(searchParams?.page) || 1;
   const ITEMS_PER_PAGE = 10;
 
-  // Modifikasi Kueri: Tambahkan relasi host
   let query = supabase
     .from('jadwal_reservasi')
     .select(`
@@ -45,6 +44,13 @@ export default async function AdminReservasiPage(props: {
 
   if (filterLokasi) {
     query = query.eq('katalog_alat.lokasi', filterLokasi);
+  }
+  
+  // ==========================================
+  // LOGIKA FILTER STATUS API
+  // ==========================================
+  if (filterStatus) {
+    query = query.eq('status_reservasi', filterStatus);
   }
 
   const { data: allReservasi, error } = await query;
@@ -72,25 +78,19 @@ export default async function AdminReservasiPage(props: {
     return waktuB - waktuA; 
   });
 
-  // ==========================================
-  // LOGIKA PAGINASI (JS Level)
-  // ==========================================
   const totalItems = reservasiTersortir.length;
   const totalPages = Math.ceil(totalItems / ITEMS_PER_PAGE);
   const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
-  // Potong array sesuai halaman saat ini
   const paginatedData = reservasiTersortir.slice(startIndex, startIndex + ITEMS_PER_PAGE);
 
   const getPageUrl = (page: number) => {
     const params = new URLSearchParams();
     if (filterLokasi) params.set('lokasi', filterLokasi);
+    if (filterStatus) params.set('status', filterStatus); // <- Set Status di URL
     params.set('page', page.toString());
     return `/admin/reservasi?${params.toString()}`;
   };
 
-  // =========================================================================
-  // PERBAIKAN: Helper Format Tanggal untuk Mengakomodasi Multi-hari
-  // =========================================================================
   const formatTglLengkap = (tglMulai: string, tglSelesai: string) => {
     const mulai = new Date(tglMulai);
     const selesai = new Date(tglSelesai);
@@ -101,7 +101,6 @@ export default async function AdminReservasiPage(props: {
     const jamMulai = mulai.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
     const jamSelesai = selesai.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
 
-    // Jika harinya SAMA (Single Day)
     if (tglMulaiStr === tglSelesaiStr) {
       return { 
         tanggalUtama: tglMulaiStr, 
@@ -110,7 +109,6 @@ export default async function AdminReservasiPage(props: {
       };
     } 
     
-    // Jika harinya BEDA (Multi Day)
     return { 
       tanggalUtama: `${tglMulaiStr}  ➔  ${tglSelesaiStr}`, 
       detailWaktu: `${jamMulai} (Mulai)  -  ${jamSelesai} (Selesai)`,
@@ -131,23 +129,43 @@ export default async function AdminReservasiPage(props: {
           <p className="text-slate-500 dark:text-slate-400 transition-colors">Tinjau dan setujui pengajuan alat dari periset secara real-time.</p>
         </div>
 
-        <form method="GET" action="/admin/reservasi" className="flex items-center gap-2 w-full md:w-auto">
+        {/* ========================================== */}
+        {/* PANEL FILTER BARU */}
+        {/* ========================================== */}
+        <form method="GET" action="/admin/reservasi" className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+          
+          {/* Dropdown Filter Lokasi */}
           <select 
             name="lokasi" 
             defaultValue={filterLokasi} 
-            className="w-full md:w-64 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm outline-none focus:ring-2 focus:ring-blue-500 transition-colors font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+            className="w-full md:w-auto px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm outline-none focus:ring-2 focus:ring-blue-500 transition-colors font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
           >
             <option value="">Semua Lokasi Lab</option>
             {uniqueLokasi.map(loc => (
               <option key={loc as string} value={loc as string}>{loc as string}</option>
             ))}
           </select>
+
+          {/* Dropdown Filter Status */}
+          <select 
+            name="status" 
+            defaultValue={filterStatus} 
+            className="w-full md:w-auto px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm outline-none focus:ring-2 focus:ring-blue-500 transition-colors font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+          >
+            <option value="">Semua Status Ajuan</option>
+            <option value="Menunggu Persetujuan">Menunggu Persetujuan</option>
+            <option value="Disetujui">Disetujui</option>
+            <option value="Sedang Berjalan">Sedang Berjalan</option>
+            <option value="Selesai">Selesai</option>
+            <option value="Ditolak">Ditolak</option>
+            <option value="Batal">Batal</option>
+          </select>
           
           <button type="submit" className="bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white px-4 py-2.5 rounded-xl text-sm font-bold transition-colors">
             Filter
           </button>
 
-          {filterLokasi && (
+          {(filterLokasi || filterStatus) && (
             <Link href="/admin/reservasi" className="bg-red-50 hover:bg-red-100 text-red-600 dark:bg-red-900/20 dark:hover:bg-red-900/40 border border-red-200 dark:border-red-900/50 px-3 py-2.5 rounded-xl text-sm font-bold transition-colors flex items-center justify-center" title="Hapus Filter">
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M6 18L18 6M6 6l12 12"></path></svg>
             </Link>
@@ -203,9 +221,6 @@ export default async function AdminReservasiPage(props: {
                         )}
                       </td>
 
-                      {/* ==========================================================
-                          PERBAIKAN: TAMPILAN TANGGAL MULTI-HARI
-                          ========================================================== */}
                       <td className="p-5 min-w-[220px]">
                         {(() => {
                           const { tanggalUtama, detailWaktu, isMulti } = formatTglLengkap(item.waktu_mulai_rencana, item.waktu_selesai_rencana);
@@ -256,12 +271,20 @@ export default async function AdminReservasiPage(props: {
                           </div>
                         ) : item.status_reservasi === 'Menunggu Persetujuan' ? (
                           <div className="flex flex-col">
-                            <ActionButtons reservasiId={item.id} />
+                            {/* Pass status_reservasi ke ActionButtons agar komponen anak tahu kondisinya */}
+                            <ActionButtons reservasiId={item.id} statusReservasi={item.status_reservasi} />
                             <DetailReservasiModal item={item} />
                           </div>
                         ) : (
                           <div className="text-center flex flex-col items-center">
-                            <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase transition-colors">Selesai Diproses</span>
+                            {/* Munculkan Tombol Selesai Paksa jika Sedang Berjalan */}
+                            {item.status_reservasi === 'Sedang Berjalan' ? (
+                              <ActionButtons reservasiId={item.id} statusReservasi={item.status_reservasi} />
+                            ) : (
+                              <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase transition-colors">
+                                {item.status_reservasi === 'Selesai' ? 'Berhasil Selesai' : 'Selesai Diproses'}
+                              </span>
+                            )}
                             <DetailReservasiModal item={item} />
                           </div>
                         )}
@@ -273,9 +296,6 @@ export default async function AdminReservasiPage(props: {
             </table>
           </div>
           
-          {/* ========================================== */}
-          {/* UI PAGINASI */}
-          {/* ========================================== */}
           {totalPages > 1 && (
             <div className="px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/30 flex items-center justify-between">
               <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">
@@ -283,7 +303,6 @@ export default async function AdminReservasiPage(props: {
               </span>
               
               <div className="flex items-center gap-2">
-                {/* Tombol Previous */}
                 {currentPage > 1 ? (
                   <Link href={getPageUrl(currentPage - 1)} className="px-3 py-1.5 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
                     &larr; Prev
@@ -294,12 +313,10 @@ export default async function AdminReservasiPage(props: {
                   </span>
                 )}
 
-                {/* Indikator Halaman */}
                 <span className="px-3 py-1.5 text-sm font-extrabold text-blue-600 dark:text-blue-400">
                   {currentPage} / {totalPages}
                 </span>
 
-                {/* Tombol Next */}
                 {currentPage < totalPages ? (
                   <Link href={getPageUrl(currentPage + 1)} className="px-3 py-1.5 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
                     Next &rarr;

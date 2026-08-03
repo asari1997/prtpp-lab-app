@@ -1,64 +1,78 @@
 // src/app/(protected)/admin/reservasi/ActionButtons.tsx
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useState } from 'react';
 import { updateStatusReservasi } from '../../../../lib/actions/admin';
+// Kita impor updateLiveTracking yang sudah dibuat di reservasi.ts sebelumnya
+import { updateLiveTracking } from '../../../../lib/actions/reservasi';
 
 interface ActionButtonsProps {
   reservasiId: string;
+  statusReservasi: string;
 }
 
-export default function ActionButtons({ reservasiId }: ActionButtonsProps) {
-  const [isPending, startTransition] = useTransition();
-  const [error, setError] = useState<string | null>(null);
+export default function ActionButtons({ reservasiId, statusReservasi }: ActionButtonsProps) {
+  const [isProcessing, setIsProcessing] = useState(false);
 
-  const handleUpdate = (status: string) => {
-    setError(null);
-    startTransition(async () => {
-      const result = await updateStatusReservasi(reservasiId, status);
-      if (result && !result.success) {
-        setError(result.message || 'Gagal memperbarui status');
+  // Fungsi untuk Menyetujui/Menolak (Status: Menunggu Persetujuan)
+  const handleAction = async (keputusan: string) => {
+    if (confirm(`Apakah Anda yakin ingin me-${keputusan.toLowerCase()} reservasi ini?`)) {
+      setIsProcessing(true);
+      const result = await updateStatusReservasi(reservasiId, keputusan);
+      
+      if (!result.success) {
+        alert(result.message || 'Gagal mengubah status');
       }
-    });
+      setIsProcessing(false);
+    }
   };
 
-  if (isPending) {
+  // Fungsi untuk Menghentikan Paksa (Status: Sedang Berjalan)
+  const handleSelesaikanPaksa = async () => {
+    if (confirm('Hentikan instrumen? Logbook tidak akan terisi jika dihentikan paksa oleh Admin. Lanjutkan?')) {
+      setIsProcessing(true);
+      // Memanggil fungsi dari lib/actions/reservasi.ts dengan parameter 'selesai'
+      const result = await updateLiveTracking(reservasiId, 'selesai');
+      
+      if (!result.success) {
+        alert(result.message || 'Gagal menyelesaikan reservasi.');
+      }
+      setIsProcessing(false);
+    }
+  };
+
+  if (isProcessing) {
+    return <span className="text-[10px] font-bold text-slate-400 animate-pulse uppercase">Memproses...</span>;
+  }
+
+  // Jika Status: Sedang Berjalan -> Munculkan Tombol Hentikan Paksa
+  if (statusReservasi === 'Sedang Berjalan') {
     return (
-      <div className="flex justify-center">
-        <svg className="animate-spin h-5 w-5 text-blue-600" viewBox="0 0 24 24">
-          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none"></circle>
-          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-        </svg>
-      </div>
+      <button 
+        onClick={handleSelesaikanPaksa}
+        className="w-full bg-emerald-100 hover:bg-emerald-200 dark:bg-emerald-900/30 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-400 font-bold py-1.5 rounded-lg text-xs transition-colors border border-emerald-200 dark:border-emerald-800/50 mb-2"
+        title="Paksa hentikan status running instrumen ini."
+      >
+        Hentikan Paksa
+      </button>
     );
   }
 
+  // Jika Status: Menunggu Persetujuan -> Munculkan Tombol ACC/Tolak
   return (
-    <div className="flex flex-col items-center gap-2">
-      <div className="flex justify-center gap-2">
-        {/* Tombol Setujui */}
-        <button 
-          onClick={() => handleUpdate('Disetujui')}
-          className="bg-green-600 hover:bg-green-700 text-white p-2 rounded-lg transition shadow-sm" 
-          title="Setujui"
-        >
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 13l4 4L19 7"/>
-          </svg>
-        </button>
-
-        {/* Tombol Tolak */}
-        <button 
-          onClick={() => handleUpdate('Ditolak')}
-          className="bg-red-50 text-red-600 hover:bg-red-100 p-2 rounded-lg transition border border-red-100" 
-          title="Tolak"
-        >
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M6 18L18 6M6 6l12 12"/>
-          </svg>
-        </button>
-      </div>
-      {error && <p className="text-[10px] text-red-500 font-bold">{error}</p>}
+    <div className="flex gap-2 w-full mb-2">
+      <button 
+        onClick={() => handleAction('Disetujui')}
+        className="flex-1 bg-green-100 hover:bg-green-200 dark:bg-green-900/30 dark:hover:bg-green-900/50 text-green-700 dark:text-green-400 font-bold py-1.5 rounded-lg text-xs transition-colors border border-green-200 dark:border-green-800/50"
+      >
+        Setujui
+      </button>
+      <button 
+        onClick={() => handleAction('Ditolak')}
+        className="flex-1 bg-red-100 hover:bg-red-200 dark:bg-red-900/30 dark:hover:bg-red-900/50 text-red-700 dark:text-red-400 font-bold py-1.5 rounded-lg text-xs transition-colors border border-red-200 dark:border-red-800/50"
+      >
+        Tolak
+      </button>
     </div>
   );
 }

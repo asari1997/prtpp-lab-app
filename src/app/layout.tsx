@@ -5,6 +5,8 @@ import '../app/globals.css';
 import Navbar from '../components/layout/Navbar';
 import Footer from '../components/layout/Footer';
 import { ThemeProvider } from '../components/ThemeProvider'; 
+import OrnamenHUTRI from '../components/OrnamenHUTRI';
+import FloatingContact from '../components/FloatingContact';
 
 const inter = Inter({ subsets: ['latin'] });
 
@@ -22,7 +24,7 @@ export const viewport: Viewport = {
 // PERBAIKAN: Tambahkan konfigurasi Apple Web App dan ikon seluler
 // ========================================================
 export const metadata: Metadata = {
-  title: 'PRTPPLab - Sistem Layanan Lab Terpadu',
+  title: 'ORPPLabGK - Sistem Layanan Lab Terpadu',
   description: 'Sistem Informasi Laboratorium Pusat Riset Teknologi dan Proses Pangan BRIN.',
   manifest: '/manifest.json', 
   icons: {
@@ -32,7 +34,7 @@ export const metadata: Metadata = {
   appleWebApp: {                      // <-- WAJIB: Memaksa HP mengenali ini sebagai aplikasi
     capable: true,
     statusBarStyle: 'default',
-    title: 'PRTPPLab',
+    title: 'ORPPLabGK',
   },
 };
 
@@ -53,12 +55,15 @@ export default function RootLayout({
           enableSystem
           disableTransitionOnChange
         >
+          
           <Navbar />
+          <OrnamenHUTRI />
           <main className="min-h-screen">
             {children}
           </main>
           <Footer />
         </ThemeProvider>
+        <FloatingContact />
       </body>
     </html>
   );

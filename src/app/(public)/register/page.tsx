@@ -149,17 +149,17 @@ export default function RegisterPage() {
                 </div>
                 <div>
                   <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1 transition-colors">Asal Kelompok Riset</label>
-                  <input 
-                    type="text" 
+                  {/* PERUBAHAN: Input List diganti murni menjadi Dropdown Select */}
+                  <select 
                     name="asal_kelris" 
-                    list="list-kelris"
                     required={tipeUser === 'Internal'} 
-                    placeholder="Pilih atau ketik Kelris baru..." 
-                    className="w-full px-4 py-3 rounded-xl border border-blue-200 dark:border-blue-800 focus:ring-2 focus:ring-blue-500 outline-none bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-sm transition-colors duration-300" 
-                  />
-                  <datalist id="list-kelris">
-                    {opsiKelris.map((val, idx) => <option key={idx} value={val} />)}
-                  </datalist>
+                    className="w-full px-4 py-3 rounded-xl border border-blue-200 dark:border-blue-800 focus:ring-2 focus:ring-blue-500 outline-none bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm transition-colors duration-300 cursor-pointer"
+                  >
+                    <option value="">-- Pilih Kelompok Riset --</option>
+                    {opsiKelris.map((val, idx) => (
+                      <option key={idx} value={val}>{val}</option>
+                    ))}
+                  </select>
                 </div>
               </div>
             </div>

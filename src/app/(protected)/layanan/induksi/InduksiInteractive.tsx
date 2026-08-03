@@ -7,7 +7,7 @@ import { saveHasilInduksi } from '../../../../lib/actions/layanan';
 
 // Data Soal (10 Pertanyaan)
 const KUIS_DATA = [
-  { soal: "Syarat pakaian kerja yang memenuhi standar keselamatan di laboratorium PRTPP adalah:", opsi: ["Jas lab terbuka, celana pendek, sepatu tertutup", "Kaos lengan panjang, celana panjang, sandal jepit", "Jas lab dikancingkan penuh, celana panjang, dan sepatu tertutup", "Pakaian bebas asalkan memakai sarung tangan"], jawabanBenar: 2 },
+  { soal: "Syarat pakaian kerja yang memenuhi standar keselamatan di Laboratorium Proses Pangan ORPP Gunungkidul adalah:", opsi: ["Jas lab terbuka, celana pendek, sepatu tertutup", "Kaos lengan panjang, celana panjang, sandal jepit", "Jas lab dikancingkan penuh, celana panjang, dan sepatu tertutup", "Pakaian bebas asalkan memakai sarung tangan"], jawabanBenar: 2 },
   { soal: "Sebelum membuka pintu keluar laboratorium setelah mereaksikan sampel, tindakan yang tepat adalah:", opsi: ["Mencuci tangan yang masih memakai sarung tangan", "Melepas sarung tangan dan membuangnya ke tempat sampah domestik", "Melepas sarung tangan dan membuangnya ke limbah khusus, lalu membuka pintu", "Tetap memakai sarung tangan untuk melindungi tangan dari gagang pintu"], jawabanBenar: 2 },
   { soal: "Pembuatan larutan yang melibatkan pelarut organik mudah menguap wajib dilakukan di:", opsi: ["Meja kerja bagian tengah", "Dekat jendela terbuka", "Dalam Lemari Asam (Fume Hood)", "Ruang bebas debu (LAF)"], jawabanBenar: 2 },
   { soal: "Fungsi utama dari dokumen MSDS adalah:", opsi: ["Mengetahui harga spesifikasi teknis", "Mengetahui informasi bahaya, sifat fisik, dan prosedur pertolongan pertama", "Mencatat riwayat instrumen", "Syarat administrasi riset"], jawabanBenar: 1 },

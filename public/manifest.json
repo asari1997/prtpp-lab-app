@@ -1,6 +1,6 @@
 {
-  "name": "PRTPPLab",
-  "short_name": "PRTPPLab",
+  "name": "ORPPLabGK",
+  "short_name": "ORPPLabGK",
   "description": "Sistem Informasi Laboratorium Terpadu Pusat Riset Teknologi dan Proses Pangan BRIN.",
   "start_url": "/",
   "display": "standalone",

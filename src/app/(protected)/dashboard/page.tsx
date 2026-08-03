@@ -16,7 +16,7 @@ import EditProfileModal from './EditProfileModal';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata = { title: 'Dasbor Periset - PRTPP Lab' };
+export const metadata = { title: 'Dasbor Periset - ORPPLabGK' };
 
 export default async function DashboardPage() {
   const supabase = await createClient();

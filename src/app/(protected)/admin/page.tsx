@@ -131,7 +131,7 @@ export default async function AdminDashboardHub() {
     <div className="max-w-7xl mx-auto px-4 py-10 transition-colors duration-300">
       <div className="mb-10">
         <h1 className="text-3xl font-extrabold text-slate-800 dark:text-slate-100 tracking-tight transition-colors">Pusat Kendali Admin</h1>
-        <p className="text-slate-500 dark:text-slate-400 mt-2 transition-colors">Kelola seluruh aspek operasional PRTPP Lab dari satu tempat.</p>
+        <p className="text-slate-500 dark:text-slate-400 mt-2 transition-colors">Kelola seluruh aspek operasional ORPPLabGK dari satu tempat.</p>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">

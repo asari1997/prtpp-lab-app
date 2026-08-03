@@ -14,6 +14,11 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
+  // --- STATE BARU UNTUK FITUR RESEND EMAIL KONFIRMASI ---
+  const [butuhKonfirmasi, setButuhKonfirmasi] = useState(false);
+  const [isResending, setIsResending] = useState(false);
+  const [resendStatus, setResendStatus] = useState('');
+
   // --- STATE BARU UNTUK LUPA PASSWORD ---
   const [isForgotModalOpen, setIsForgotModalOpen] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
@@ -29,6 +34,8 @@ export default function LoginPage() {
     e.preventDefault();
     setIsLoading(true);
     setErrorMessage('');
+    setButuhKonfirmasi(false);
+    setResendStatus('');
 
     const { error } = await supabase.auth.signInWithPassword({
       email: email,
@@ -41,10 +48,35 @@ export default function LoginPage() {
     } else {
       if (error.message.includes('Invalid login credentials')) {
         setErrorMessage('Email atau kata sandi tidak valid.');
+      } else if (error.message.includes('Email not confirmed')) {
+        // TANGKAP ERROR EMAIL BELUM DIKONFIRMASI
+        setButuhKonfirmasi(true);
+        setErrorMessage('Login ditolak: Email Anda belum dikonfirmasi.');
       } else {
         setErrorMessage(error.message);
       }
       setIsLoading(false);
+    }
+  };
+
+  // ==========================================
+  // FUNGSI KIRIM ULANG EMAIL KONFIRMASI
+  // ==========================================
+  const handleResendEmail = async () => {
+    setIsResending(true);
+    setResendStatus('');
+    
+    const { error } = await supabase.auth.resend({
+      type: 'signup',
+      email: email,
+    });
+
+    setIsResending(false);
+
+    if (error) {
+      setResendStatus(`Gagal mengirim: ${error.message}`);
+    } else {
+      setResendStatus('✅ Tautan konfirmasi baru berhasil dikirim! Silakan cek Inbox atau folder Spam Anda.');
     }
   };
 
@@ -56,22 +88,19 @@ export default function LoginPage() {
     setIsForgotLoading(true);
     setForgotMessage({ text: '', type: '' });
 
-    // 1. CEK KETERSEDIAAN EMAIL VIA RPC SUPABASE
     const { data: emailExists, error: rpcError } = await supabase.rpc('check_email_exists', {
       check_email: forgotEmail
     });
 
-    // Jika terjadi error jaringan atau email tidak ada (false)
     if (rpcError || !emailExists) {
       setForgotMessage({ 
         text: 'Alamat email tidak ditemukan. Pastikan Anda sudah terdaftar.', 
         type: 'error' 
       });
       setIsForgotLoading(false);
-      return; // Hentikan proses di sini
+      return; 
     }
 
-    // 2. JIKA EMAIL VALID, KIRIMKAN LINK RESET
     const { error } = await supabase.auth.resetPasswordForEmail(forgotEmail, {
       redirectTo: `${window.location.origin}/update-password`, 
     });
@@ -97,7 +126,7 @@ export default function LoginPage() {
         <div className="text-center mb-8">
           <h1 className="text-2xl font-extrabold text-slate-800 dark:text-slate-100 tracking-tight transition-colors">Selamat Datang</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-2 transition-colors">
-            Masuk ke sistem informasi PRTPP Lab
+            Masuk ke sistem informasi ORPPLabGK
           </p>
         </div>
 
@@ -146,7 +175,6 @@ export default function LoginPage() {
               </button>
             </div>
             <div className="relative">
-              {/* Input berubah type-nya berdasarkan showPassword */}
               <input 
                 type={showPassword ? "text" : "password"} 
                 name="password"
@@ -156,25 +184,21 @@ export default function LoginPage() {
                 placeholder="••••••••" 
                 className="w-full pl-10 pr-12 py-3 rounded-xl border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-colors duration-300 bg-slate-50 dark:bg-slate-950 focus:bg-white dark:focus:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-sm"
               />
-              {/* Ikon Gembok di kiri */}
               <svg className="w-5 h-5 text-slate-400 dark:text-slate-500 absolute left-3 top-3.5 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path>
               </svg>
               
-              {/* Tombol Mata (Ikon Sembunyikan/Tampilkan) di kanan */}
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
                 className="absolute right-3 top-3.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
               >
                 {showPassword ? (
-                  // Ikon Mata Terbuka (Sembunyikan)
                   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
                   </svg>
                 ) : (
-                  // Ikon Mata Tertutup (Tampilkan)
                   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 3l18 18" />
@@ -184,7 +208,6 @@ export default function LoginPage() {
             </div>
           </div>
 
-          {/* Tombol Submit Login */}
           <button 
             type="submit" 
             disabled={isLoading}
@@ -198,6 +221,37 @@ export default function LoginPage() {
             ) : "Masuk"}
           </button>
         </form>
+
+        {/* ================================================================= */}
+        {/* UI TOMBOL KIRIM ULANG EMAIL (Muncul Jika Butuh Konfirmasi) */}
+        {/* ================================================================= */}
+        {butuhKonfirmasi && (
+          <div className="mt-6 pt-6 border-t border-slate-200 dark:border-slate-800 animate-in fade-in slide-in-from-bottom-2">
+            <p className="text-[13px] font-medium text-slate-600 dark:text-slate-400 mb-3 text-center">
+              Tautan aktivasi yang lama mungkin sudah kedaluwarsa.
+            </p>
+            <button 
+              onClick={handleResendEmail}
+              disabled={isResending}
+              className="w-full bg-amber-50 hover:bg-amber-100 dark:bg-amber-900/20 dark:hover:bg-amber-900/40 text-amber-700 dark:text-amber-400 font-bold py-3 rounded-xl transition-colors border border-amber-200 dark:border-amber-800/50 flex items-center justify-center gap-2 text-sm"
+            >
+              {isResending ? (
+                <span className="animate-pulse">Mengirim...</span>
+              ) : (
+                <>
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
+                  Kirim Ulang Email Konfirmasi
+                </>
+              )}
+            </button>
+            
+            {resendStatus && (
+              <p className={`mt-3 text-xs font-bold text-center ${resendStatus.includes('Gagal') ? 'text-rose-500' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                {resendStatus}
+              </p>
+            )}
+          </div>
+        )}
 
         <div className="mt-8 text-center text-sm text-slate-500 dark:text-slate-400 transition-colors">
           Belum memiliki akun?{' '}
@@ -219,7 +273,6 @@ export default function LoginPage() {
               Masukkan alamat email yang terdaftar. Kami akan mengirimkan tautan untuk mengatur ulang kata sandi Anda.
             </p>
 
-            {/* Pesan Status Reset */}
             {forgotMessage.text && (
               <div className={`p-3 mb-5 text-sm font-bold rounded-xl border transition-colors ${
                 forgotMessage.type === 'success' 
@@ -262,7 +315,6 @@ export default function LoginPage() {
           </div>
         </div>
       )}
-
     </div>
   );
 }

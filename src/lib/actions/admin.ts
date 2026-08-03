@@ -261,3 +261,40 @@ export async function deleteMasterDataAction(id: string) {
   revalidatePath('/superadmin');
   return { success: true };
 }
+export async function setKuotaKelris(formData: FormData) {
+  const supabase = await createClient();
+  
+  const { data: { user } } = await supabase.auth.getUser();
+  const { data: profile } = await supabase.from('profiles').select('role').eq('id', user?.id).single();
+
+  if (profile?.role !== 'superadmin') {
+    return { success: false, message: 'Akses ditolak. Hanya Superadmin yang berhak.' };
+  }
+
+  const nama_kelris = formData.get('nama_kelris') as string;
+  
+  // Ekstrak semua input yang berawalan "kuota_" menjadi objek JSON
+  const kuota_jenjang: Record<string, number> = {};
+  
+  formData.forEach((value, key) => {
+    if (key.startsWith('kuota_')) {
+      const jenjang = key.replace('kuota_', '');
+      kuota_jenjang[jenjang] = parseInt(value as string) || 0;
+    }
+  });
+
+  const { error } = await supabase
+    .from('kuota_kelris')
+    .upsert(
+      { nama_kelris, kuota_jenjang, updated_at: new Date().toISOString() }, 
+      { onConflict: 'nama_kelris' }
+    );
+
+  if (error) {
+    console.error("🚨 Error Upsert Kuota:", error.message);
+    return { success: false, message: error.message };
+  }
+
+  revalidatePath('/superadmin');
+  return { success: true };
+}

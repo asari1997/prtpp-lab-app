@@ -196,7 +196,7 @@ export default function JadwalViewClient({
           <div>
             <h1 className="text-3xl font-extrabold text-slate-800 dark:text-slate-100 tracking-tight transition-colors">Jadwal Instrumen</h1>
             <p className="text-slate-500 dark:text-slate-400 mt-2 transition-colors">
-              Pantau ketersediaan alat laboratorium PRTPP secara real-time.
+              Pantau ketersediaan alat Laboratorium Proses Pangan ORPP Gunungkidul secara real-time.
             </p>
           </div>
           <Link 

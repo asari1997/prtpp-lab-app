@@ -28,7 +28,7 @@ export default function Footer() {
               <div className="flex items-center gap-3">
                 <img src="/logo-brin.png" alt="Logo BRIN" className="h-8 w-auto grayscale hover:grayscale-0 transition-all duration-500" />
                 <span className="text-xl font-extrabold text-slate-800 dark:text-slate-100 tracking-tight transition-colors">
-                  PRTPP<span className="text-blue-600 dark:text-blue-400">Lab</span>
+                  ORPPLab<span className="text-blue-600 dark:text-blue-400">GK</span>
                 </span>
               </div>
               <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed pr-4 transition-colors">
@@ -71,7 +71,7 @@ export default function Footer() {
           {/* Garis Bawah */}
           <div className="border-t border-slate-100 dark:border-slate-800 pt-6 flex flex-col md:flex-row justify-between items-center gap-4 transition-colors">
             <p className="text-xs text-slate-400 dark:text-slate-500 font-medium transition-colors">
-              &copy; {currentYear} PRTPPLab. Seluruh Hak Cipta Dilindungi.
+              &copy; {currentYear} AHA. Seluruh Hak Cipta Dilindungi.
             </p>
             <div className="flex items-center gap-2">
               <span className="flex h-2 w-2 relative">

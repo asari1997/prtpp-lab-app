@@ -7,10 +7,11 @@ import FormPengumuman from './FormPengumuman';
 import MasterDataPanel from './MasterDataPanel';
 import DatabaseExportPanel from './DatabaseExportPanel';
 import UserAccessControls from './UserAccessControls';
+import TombolAturKuota from './TombolAturKuota';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata = { title: 'Dasbor Superadmin - PRTPP Lab' };
+export const metadata = { title: 'Dasbor Superadmin - ORPPLabGK' };
 
 export default async function SuperadminPage(props: {
   searchParams: Promise<{ [key: string]: string | undefined }>
@@ -44,58 +45,79 @@ export default async function SuperadminPage(props: {
   const { data: allReservasi } = await supabase.from('jadwal_reservasi').select('*, katalog_alat(nama_alat)');
   const reservasiList = allReservasi ?? [];
 
+  const { data: allKuota } = await supabase.from('kuota_kelris').select('*');
+  const kuotaMap = new Map((allKuota || []).map(k => [k.nama_kelris, k]));
+
   // ================= LOGIKA ANALITIK DATA =================
 
-  // A. Angka Cepat (KPI) - Menggunakan includes agar lebih aman terhadap variasi input DB
+  // A. Angka Cepat (KPI) - Tetap menghitung semua user untuk analitik dasbor atas
   const totalInternal = usersList.filter(u => u.tipe_user?.toLowerCase().includes('internal')).length;
   const totalExternal = usersList.filter(u => u.tipe_user?.toLowerCase().includes('eksternal') || u.tipe_user?.toLowerCase().includes('mahasiswa')).length;
   const pendingUsers = usersList.filter(u => u.status_akun?.includes('Menunggu')).length;
 
-  // B. PEMETAAN KUOTA (Internal & Eksternal per Kelris)
-  // Buat kamus pemetaan Host ID ke Kelris-nya
-  const kelrisMap = new Map();
-  usersList.forEach(u => {
-    if (u.tipe_user?.toLowerCase().includes('internal')) {
-      kelrisMap.set(u.id, u.asal_kelris || 'Tidak Ditentukan');
-    }
-  });
-
+  // B. PEMETAAN DISTRIBUSI & DETAIL BIMBINGAN PER KELRIS
+  type MenteeDetail = { id: string; nama: string; jenjang: string; instansi: string };
+  type HostDetail = { id: string; nama: string; mentees: MenteeDetail[] };
   type KelrisStats = {
     internal: number;
     eksternalTotal: number;
-    rincianEksternal: Record<string, number>;
+    hosts: Record<string, HostDetail>;
   };
   const distribusiKelris: Record<string, KelrisStats> = {};
 
-  usersList.forEach(u => {
-    const isInternal = u.tipe_user?.toLowerCase().includes('internal');
-    const isEksternal = u.tipe_user?.toLowerCase().includes('eksternal') || u.tipe_user?.toLowerCase().includes('mahasiswa');
+  // PERBAIKAN: HANYA gunakan user yang aktif untuk pemetaan distribusi bimbingan
+  const activeUsersList = usersList.filter(u => u.status_akun === 'Aktif');
 
-    let kelris = 'Tidak Ditentukan / Tanpa Host';
-    
-    if (isInternal) {
-      kelris = u.asal_kelris || 'Tidak Ditentukan';
-    } else if (isEksternal) {
-      // Cari kelris dari Host ID. Jika tidak ada host_id, masukkan ke Belum Ada Host.
-      kelris = u.host_id ? (kelrisMap.get(u.host_id) || 'Host Tidak Ditemukan') : 'Belum Ada Host / Eksternal Mandiri';
-    } else {
-      return; // Abaikan jika tipe user kosong
-    }
-
-    if (!distribusiKelris[kelris]) {
-      distribusiKelris[kelris] = { internal: 0, eksternalTotal: 0, rincianEksternal: {} };
-    }
-
-    if (isInternal) {
+  // Pass 1: Masukkan semua Internal Aktif sebagai Host di Kelris masing-masing
+  activeUsersList.forEach(u => {
+    if (u.tipe_user?.toLowerCase().includes('internal')) {
+      const kelris = u.asal_kelris || 'Tidak Ditentukan';
+      if (!distribusiKelris[kelris]) {
+        distribusiKelris[kelris] = { internal: 0, eksternalTotal: 0, hosts: {} };
+      }
       distribusiKelris[kelris].internal += 1;
-    } else if (isEksternal) {
-      distribusiKelris[kelris].eksternalTotal += 1;
-      const jenjang = u.jenjang_eksternal || 'Lainnya';
-      distribusiKelris[kelris].rincianEksternal[jenjang] = (distribusiKelris[kelris].rincianEksternal[jenjang] || 0) + 1;
+      distribusiKelris[kelris].hosts[u.id] = { id: u.id, nama: u.nama_lengkap, mentees: [] };
     }
   });
 
-  // Urutkan tabel dari Kelris dengan total anggota bimbingan terbanyak
+  // Pass 2: Masukkan Eksternal Aktif ke Host-nya masing-masing
+  activeUsersList.forEach(u => {
+    const isEksternal = u.tipe_user?.toLowerCase().includes('eksternal') || u.tipe_user?.toLowerCase().includes('mahasiswa');
+    if (isEksternal) {
+      const hostId = u.host_id;
+      let kelris = 'Belum Ada Host / Eksternal Mandiri';
+      let hostName = 'Tanpa Host Pendamping';
+
+      if (hostId) {
+        // Kita tetap cari host dari `usersList` (all) agar namanya tetap ketemu walau misal akun host terblokir
+        const hostData = usersList.find(h => h.id === hostId);
+        if (hostData) {
+          kelris = hostData.asal_kelris || 'Tidak Ditentukan';
+          hostName = hostData.nama_lengkap;
+        } else {
+          kelris = 'Host Tidak Ditemukan';
+        }
+      }
+
+      if (!distribusiKelris[kelris]) {
+        distribusiKelris[kelris] = { internal: 0, eksternalTotal: 0, hosts: {} };
+      }
+
+      const hostKey = hostId || 'none';
+      if (!distribusiKelris[kelris].hosts[hostKey]) {
+        distribusiKelris[kelris].hosts[hostKey] = { id: hostKey, nama: hostName, mentees: [] };
+      }
+
+      distribusiKelris[kelris].hosts[hostKey].mentees.push({
+        id: u.id,
+        nama: u.nama_lengkap,
+        jenjang: u.jenjang_eksternal || 'Lainnya',
+        instansi: u.instansi || '-'
+      });
+      distribusiKelris[kelris].eksternalTotal += 1;
+    }
+  });
+
   const sortedDistribusi = Object.entries(distribusiKelris).sort((a, b) => {
     const totalA = a[1].internal + a[1].eksternalTotal;
     const totalB = b[1].internal + b[1].eksternalTotal;
@@ -156,7 +178,7 @@ export default async function SuperadminPage(props: {
       <div>
         <h1 className="text-3xl font-extrabold text-slate-800 dark:text-slate-100 tracking-tight transition-colors">Pusat Kendali Superadmin</h1>
         <p className="text-slate-500 dark:text-slate-400 mt-2 transition-colors">
-          Pusat komando pengaturan sistem, analitik penggunaan, dan manajemen akses PRTPP Lab.
+          Pusat komando pengaturan sistem, analitik penggunaan, dan manajemen akses ORPPLabGK.
         </p>
       </div>
 
@@ -180,61 +202,105 @@ export default async function SuperadminPage(props: {
         </div>
       </section>
 
-      {/* SEKSI 2: TABEL PEMETAAN KUOTA KELRIS (PENGGANTI DUA KARTU SEBELUMNYA) */}
+      {/* SEKSI 2: TABEL PEMETAAN DISTRIBUSI & DETAIL BIMBINGAN */}
       <section className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden transition-colors duration-300">
         <div className="p-6 border-b border-slate-200 dark:border-slate-800 flex justify-between items-end bg-slate-50/50 dark:bg-slate-900">
           <div>
             <h2 className="text-sm font-extrabold text-slate-800 dark:text-slate-200 uppercase tracking-wider flex items-center gap-2 transition-colors">
-              <span className="w-2 h-2 rounded-full bg-emerald-500"></span> Pemetaan Kuota Periset (Per Kelris)
+              <span className="w-2 h-2 rounded-full bg-emerald-500"></span> Distribusi Bimbingan Per Kelris
             </h2>
-            <p className="text-xs text-slate-500 mt-1.5">Distribusi peneliti internal dan rasio bimbingan periset eksternal untuk evaluasi kuota lab.</p>
+            <p className="text-xs text-slate-500 mt-1.5">Klik pada tiap kelompok riset untuk melihat rincian periset internal dan mahasiswa/periset bimbingannya.</p>
           </div>
         </div>
         
-        {/* Kontainer Max-Height agar tabel bisa discroll tanpa membuat halaman memanjang */}
-        <div className="max-h-[450px] overflow-y-auto">
-          <table className="w-full text-left border-collapse">
-            <thead className="bg-white dark:bg-slate-800/80 sticky top-0 z-10 shadow-sm">
-              <tr>
-                <th className="p-4 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Kelompok Riset</th>
-                <th className="p-4 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-center w-24">Internal</th>
-                <th className="p-4 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-center w-24">Eksternal</th>
-                <th className="p-4 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Rincian Eksternal (Jenjang)</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
-              {sortedDistribusi.map(([kelris, data]) => (
-                <tr key={kelris} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
-                  <td className="p-4 text-sm font-bold text-slate-700 dark:text-slate-200">
-                    {kelris}
-                  </td>
-                  <td className="p-4 text-center">
-                    <span className="bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 font-bold px-2.5 py-1 rounded-md text-xs border border-emerald-200 dark:border-emerald-900/50">
-                      {data.internal}
+        <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-[500px] overflow-y-auto overflow-x-hidden relative">
+          {sortedDistribusi.map(([kelris, data]) => {
+            // Ambil daftar jenjang dari Master Data
+            const jenjangList = masterDataList.filter(m => m.kategori === 'JENJANG_EKSTERNAL').map(m => m.nilai);
+            
+            // Kalkulasi Total Kuota (Penjumlahan seluruh nilai di JSON kuota_jenjang)
+            const kuotaObj = kuotaMap.get(kelris)?.kuota_jenjang;
+            const totalKuotaEksternal = kuotaObj 
+              ? Object.values(kuotaObj).reduce((sum: number, val: any) => sum + Number(val), 0) 
+              : 0;
+
+            return (
+              <details key={kelris} className="group hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
+                
+                <summary className="cursor-pointer flex flex-col md:flex-row md:items-center justify-between p-5 list-none outline-none sticky top-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm z-10">
+                  <div className="flex items-center gap-3">
+                    <span className="bg-slate-100 dark:bg-slate-800 p-1.5 rounded-lg text-slate-400 group-open:rotate-90 transition-transform">
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M9 5l7 7-7 7"></path></svg>
                     </span>
-                  </td>
-                  <td className="p-4 text-center">
-                    <span className="bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 font-bold px-2.5 py-1 rounded-md text-xs border border-blue-200 dark:border-blue-900/50">
-                      {data.eksternalTotal}
+                    <span className="font-extrabold text-sm text-slate-800 dark:text-slate-100">{kelris}</span>
+                  </div>
+                  
+                  <div className="flex items-center gap-3 mt-3 md:mt-0 ml-10 md:ml-0">
+                    <span className="flex items-center gap-1.5 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 font-bold px-3 py-1 rounded-lg text-xs border border-emerald-200 dark:border-emerald-900/50">
+                      <span className="text-[10px] uppercase">Internal</span> {data.internal}
                     </span>
-                  </td>
-                  <td className="p-4">
-                    <div className="flex flex-wrap gap-2">
-                      {Object.entries(data.rincianEksternal).length > 0 ? (
-                        Object.entries(data.rincianEksternal).map(([jenjang, jml]) => (
-                          <span key={jenjang} className="text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 font-medium">
-                            {jenjang}: <strong className="ml-1 text-slate-800 dark:text-slate-100">{jml}</strong>
+                    <span className="flex items-center gap-1.5 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 font-bold px-3 py-1 rounded-lg text-xs border border-blue-200 dark:border-blue-900/50">
+                      <span className="text-[10px] uppercase">Total Eksternal</span> 
+                      {data.eksternalTotal} {totalKuotaEksternal > 0 ? `/ ${totalKuotaEksternal}` : ''}
+                    </span>
+                    
+                    <TombolAturKuota kelris={kelris} kuotaData={kuotaMap.get(kelris)} jenjangList={jenjangList} />
+                  </div>
+                </summary>
+                
+                <div className="px-6 pb-6 pt-2 ml-4 border-l-2 border-slate-100 dark:border-slate-800 space-y-4">
+                  {/* TAMPILAN KUOTA PER JENJANG */}
+                  {totalKuotaEksternal > 0 && (
+                    <div className="flex flex-wrap gap-2 mb-4 bg-blue-50 dark:bg-blue-950/30 p-3 rounded-xl border border-blue-100 dark:border-blue-900/30">
+                      <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400 uppercase mr-2 flex items-center">Batas Kuota:</span>
+                      {Object.entries(kuotaObj || {}).map(([j, batas]) => (
+                        Number(batas) > 0 && (
+                          <span key={j} className="text-xs bg-white dark:bg-slate-900 font-bold text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700">
+                            {j}: <span className="text-blue-600 dark:text-blue-400 ml-1">{Number(batas)}</span>
                           </span>
-                        ))
-                      ) : (
-                        <span className="text-[11px] italic text-slate-400 dark:text-slate-500">-</span>
-                      )}
+                        )
+                      ))}
                     </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                  )}
+
+                  {Object.values(data.hosts).length > 0 ? (
+                    Object.values(data.hosts).map(host => (
+                      <div key={host.id} className="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-4 rounded-2xl shadow-sm">
+                        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3 mb-3">
+                          <p className="font-extrabold text-sm text-slate-800 dark:text-slate-100">
+                            👨‍🔬 {host.nama}
+                          </p>
+                          <span className="text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 px-2 py-0.5 rounded-full">
+                            {host.mentees.length} Bimbingan
+                          </span>
+                        </div>
+                        
+                        {host.mentees.length > 0 ? (
+                          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                            {host.mentees.map(m => (
+                              <div key={m.id} className="flex flex-col bg-slate-50 dark:bg-slate-900 p-2.5 rounded-xl border border-slate-100 dark:border-slate-800">
+                                <span className="text-xs font-bold text-slate-700 dark:text-slate-200 truncate" title={m.nama}>{m.nama}</span>
+                                <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 mt-1 truncate" title={`${m.instansi} • ${m.jenjang}`}>
+                                  {m.instansi} • <strong className="text-blue-600 dark:text-blue-400">{m.jenjang}</strong>
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="text-xs text-slate-400 dark:text-slate-500 italic bg-slate-50 dark:bg-slate-900/50 inline-block px-3 py-1.5 rounded-lg">
+                            Belum ada mahasiswa/periset eksternal bimbingan.
+                          </p>
+                        )}
+                      </div>
+                    ))
+                  ) : (
+                    <p className="text-xs text-slate-400 italic">Tidak ada data host untuk kelris ini.</p>
+                  )}
+                </div>
+
+              </details>
+            );
+          })}
         </div>
       </section>
 

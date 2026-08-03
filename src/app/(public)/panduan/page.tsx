@@ -36,7 +36,7 @@ export default function PanduanPage() {
         <div className="max-w-7xl mx-auto px-4 text-center">
           <h1 className="text-4xl font-extrabold text-slate-900 dark:text-slate-100 tracking-tight transition-colors">Pusat Panduan Sistem</h1>
           <p className="mt-4 text-lg text-slate-600 dark:text-slate-400 max-w-2xl mx-auto transition-colors">
-            Temukan informasi lengkap mengenai alur penggunaan layanan laboratorium PRTPP BRIN, 
+            Temukan informasi lengkap mengenai alur penggunaan layanan Laboratorium Proses Pangan ORPP Gunungkidul BRIN, 
             mulai dari administrasi hingga teknis operasional.
           </p>
         </div>
@@ -64,7 +64,7 @@ export default function PanduanPage() {
             {/* Ganti src dengan nama file infografis Anda */}
             <img 
               src="https://i.ibb.co.com/xKfm3dD5/infografis-prtpp.png" 
-              alt="Infografis Alur PRTPPLab" 
+              alt="Infografis Alur ORPPLabGK" 
               className="w-full h-auto rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 opacity-100 dark:opacity-90 transition-opacity"
             />
           </div>

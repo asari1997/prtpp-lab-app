@@ -258,7 +258,7 @@ export default function SuratBebasPDF({ idPengajuan, data }: Props) {
               <p style={{ margin: '0 0 5px 0', fontSize: '15px' }}>
                 Gunungkidul, {new Date(data.tanggal_selesai).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}
               </p>
-              <p style={{ margin: '5px 0', fontSize: '15px' }}>Kepala Laboratorium PRTPP,</p>
+              <p style={{ margin: '5px 0', fontSize: '15px' }}>Kepala Laboratorium Proses Pangan Gunungkidul,</p>
               <br />
               <img 
                 src="https://i.ibb.co.com/DD6yy5zk/tte-BRIN.png" 

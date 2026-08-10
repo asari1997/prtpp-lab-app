@@ -12,13 +12,13 @@ export default async function AlatDetailPage({ params }: { params: Promise<{ id:
   const { data: alat } = await supabase.from('katalog_alat').select('*').eq('id', id).single();
   if (!alat) notFound();
 
-  // 2. Cek Sesi dan Tipe Profil Pengguna
-  const { data: { session } } = await supabase.auth.getSession();
-  const isLoggedIn = !!session;
+  // 2. Cek Sesi menggunakan getUser() untuk keamanan maksimal
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  const isLoggedIn = !!user && !authError;
   let isInternal = false;
 
-  if (isLoggedIn) {
-    const { data: profile } = await supabase.from('profiles').select('tipe_user').eq('id', session.user.id).single();
+  if (isLoggedIn && user) {
+    const { data: profile } = await supabase.from('profiles').select('tipe_user').eq('id', user.id).single();
     isInternal = profile?.tipe_user === 'Internal';
   }
 
@@ -27,16 +27,86 @@ export default async function AlatDetailPage({ params }: { params: Promise<{ id:
     .from('jadwal_reservasi')
     .select('id, waktu_mulai_rencana, waktu_selesai_rencana, status_reservasi')
     .eq('alat_id', id)
-    .in('status_reservasi', ['Menunggu Persetujuan', 'Disetujui']);
+    .in('status_reservasi', ['Menunggu Persetujuan', 'Disetujui', 'Sedang Berjalan']);
 
-  const allReservations = reservasi || [];
+  // =====================================================================
+  // 4. LOGIKA BARU: Unrolling Tanggal Multi-Hari (Waktu Spesifik)
+  // Menghitung jam secara proporsional untuk hari pertama, tengah, akhir
+  // =====================================================================
+  const bookedDatesSet = new Set<string>();
+  const unrolledReservations: any[] = [];
 
-  // Format tanggal ke YYYY-MM-DD agar mudah dicocokkan di Kalender
-  const bookedDates = reservasi?.map(r => {
-    if (!r.waktu_mulai_rencana) return null;
-    const d = new Date(r.waktu_mulai_rencana);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  }).filter(Boolean) as string[] || [];
+  // Fungsi helper: Memastikan tanggal yang diambil adalah tanggal WIB, bukan UTC
+  const getWIBDateString = (isoString: string) => {
+    const d = new Date(isoString);
+    const wibTime = new Date(d.toLocaleString('en-US', { timeZone: 'Asia/Jakarta' }));
+    const yyyy = wibTime.getFullYear();
+    const mm = String(wibTime.getMonth() + 1).padStart(2, '0');
+    const dd = String(wibTime.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+  };
+
+  if (reservasi) {
+    reservasi.forEach(r => {
+      if (!r.waktu_mulai_rencana) return; // Wajib ada tanggal mulai
+
+      // Ekstrak YYYY-MM-DD langsung dari string ke zona WIB
+      const startStr = getWIBDateString(r.waktu_mulai_rencana);
+      const endStr = r.waktu_selesai_rencana ? getWIBDateString(r.waktu_selesai_rencana) : startStr;
+
+      // Parse ke UTC Midnight murni HANYA untuk kebutuhan patokan looping (While)
+      const startDate = new Date(`${startStr}T00:00:00Z`);
+      const endDate = new Date(`${endStr}T00:00:00Z`);
+
+      // Keamanan: Jika salah input (selesai < mulai), samakan saja
+      if (endDate < startDate) endDate.setTime(startDate.getTime());
+
+      let currentDate = new Date(startDate);
+      
+      // Looping dari hari mulai sampai hari selesai
+      while (currentDate <= endDate) {
+        const dateString = currentDate.toISOString().split('T')[0]; 
+        
+        // Tambahkan ke daftar tanggal yang diblokir (disable DatePicker)
+        bookedDatesSet.add(dateString);
+        
+        let newWaktuMulai = r.waktu_mulai_rencana;
+        let newWaktuSelesai = r.waktu_selesai_rencana;
+
+        // Jika reservasi melewati lebih dari 1 hari
+        if (startStr !== endStr) {
+          if (dateString === startStr) {
+            // HARI PERTAMA: Waktu asli s/d 23:59 WIB
+            newWaktuMulai = r.waktu_mulai_rencana;
+            newWaktuSelesai = `${dateString}T23:59:59+07:00`;
+          } else if (dateString === endStr) {
+            // HARI TERAKHIR: 00:00 WIB s/d Waktu asli
+            newWaktuMulai = `${dateString}T00:00:00+07:00`;
+            newWaktuSelesai = r.waktu_selesai_rencana;
+          } else {
+            // HARI TENGAH: Full Booked (00:00 s/d 23:59 WIB)
+            newWaktuMulai = `${dateString}T00:00:00+07:00`;
+            newWaktuSelesai = `${dateString}T23:59:59+07:00`;
+          }
+        }
+
+        // Duplikasi objek reservasi untuk CHIP kalender di setiap harinya
+        unrolledReservations.push({
+          ...r,
+          waktu_mulai_rencana: newWaktuMulai,
+          waktu_selesai_rencana: newWaktuSelesai,
+          waktu_mulai_asli: r.waktu_mulai_rencana,     // Backup data murni
+          waktu_selesai_asli: r.waktu_selesai_rencana  // Backup data murni
+        });
+
+        // Maju 1 hari
+        currentDate.setUTCDate(currentDate.getUTCDate() + 1);
+      }
+    });
+  }
+
+  const bookedDates = Array.from(bookedDatesSet);
+  const allReservations = unrolledReservations;
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-8 md:py-10 pb-24 transition-colors duration-300">
@@ -111,7 +181,7 @@ export default async function AlatDetailPage({ params }: { params: Promise<{ id:
               statusAlat={alat.status_operasional} 
               isLoggedIn={isLoggedIn} 
               bookedDates={bookedDates} 
-              allReservations={allReservations}
+              allReservations={allReservations} // Data yang sudah dipecah spesifik jamnya dikirim ke sini
             />
             
             {!isInternal && (

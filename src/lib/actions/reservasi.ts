@@ -315,12 +315,15 @@ export async function submitLogbook(formData: FormData, reservasiId: string) {
 
   if (resError) return { success: false, message: resError.message };
 
-  // TAMBAHAN APRESIASI: +2 poin jika isi logbook (Maksimal 100)
+  // TAMBAHAN APRESIASI: +2 poin jika isi logbook (Tanpa batas maksimal)
   if (user) {
     const { data: profile } = await supabase.from('profiles').select('poin_disiplin').eq('id', user.id).single();
     
-    if (profile && profile.poin_disiplin < 100) {
-      const poinBaru = Math.min(profile.poin_disiplin + 2, 100);
+    if (profile) {
+      // Ambil poin saat ini (default 0 jika kosong), lalu tambahkan 2
+      const poinSekarang = profile.poin_disiplin || 0;
+      const poinBaru = poinSekarang + 2;
+      
       await supabase.from('profiles').update({ poin_disiplin: poinBaru }).eq('id', user.id);
     }
   }

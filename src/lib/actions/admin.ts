@@ -171,20 +171,64 @@ export async function hapusAlat(id: string) {
 export async function verifikasiAkun(userId: string, statusBaru: string) {
   const supabase = await createClient();
   
+  // 1. Verifikasi Akses Admin/Superadmin
   const { data: { user } } = await supabase.auth.getUser();
-  const { data: profile } = await supabase.from('profiles').select('role').eq('id', user?.id).single();
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('role')
+    .eq('id', user?.id)
+    .single();
 
   if (profile?.role !== 'admin' && profile?.role !== 'superadmin') {
-    return { success: false, message: 'Akses ditolak.' };
+    return { success: false, message: 'Akses ditolak. Anda tidak memiliki izin.' };
   }
 
-  const { error } = await supabase
+  // 2. Ambil data target user yang akan diverifikasi
+  const { data: targetUser, error: fetchError } = await supabase
+    .from('profiles')
+    .select('tipe_user, asal_kelris')
+    .eq('id', userId)
+    .single();
+
+  if (fetchError) {
+    return { success: false, message: 'Gagal membaca data periset.' };
+  }
+
+  // 3. Update Status Akun
+  const { error: updateError } = await supabase
     .from('profiles')
     .update({ status_akun: statusBaru })
     .eq('id', userId);
 
-  if (error) return { success: false, message: error.message };
+  if (updateError) {
+    return { success: false, message: updateError.message };
+  }
 
+  // =========================================================================
+  // 4. LOGIKA AUTO-INSERT KE MASTER DATA
+  // =========================================================================
+  // Hanya dijalankan jika akun DIAKTIFKAN, tipe usernya INTERNAL, dan ada isian KELRIS
+  if (statusBaru === 'Aktif' && targetUser?.tipe_user?.toLowerCase().includes('internal') && targetUser?.asal_kelris) {
+    const kelrisUsulan = targetUser.asal_kelris.trim();
+
+    // Cek apakah Kelris tersebut sudah ada di master_data (case-insensitive)
+    const { data: existingKelris } = await supabase
+      .from('master_data')
+      .select('id')
+      .eq('kategori', 'KELOMPOK_RISET')
+      .ilike('nilai', kelrisUsulan)
+      .maybeSingle();
+
+    // Jika belum ada, tambahkan sebagai Kelris baru
+    if (!existingKelris && kelrisUsulan !== '') {
+      await supabase.from('master_data').insert([{ 
+        kategori: 'KELOMPOK_RISET', 
+        nilai: kelrisUsulan 
+      }]);
+    }
+  }
+
+  // Segarkan halaman dashboard admin
   revalidatePath('/admin/users');
   return { success: true };
 }

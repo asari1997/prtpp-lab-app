@@ -20,6 +20,9 @@ export default function RegisterPage() {
   const [opsiJenjang, setOpsiJenjang] = useState<string[]>([]);
   const [opsiInstansi, setOpsiInstansi] = useState<string[]>([]);
 
+  // STATE BARU: Untuk melacak apakah user memilih "Lainnya" di Kelris
+  const [isKelrisLainnya, setIsKelrisLainnya] = useState(false);
+
   const supabase = createClient();
 
   useEffect(() => {
@@ -58,6 +61,18 @@ export default function RegisterPage() {
     const formElement = e.currentTarget; 
     const formData = new FormData(formElement);
     
+    // LOGIKA BARU: Jika memilih "Lainnya", timpa asal_kelris dengan usulan_kelris
+    if (tipeUser === 'Internal') {
+      const kelrisDropdown = formData.get('kelris_dropdown');
+      if (kelrisDropdown === 'LAINNYA') {
+        formData.set('asal_kelris', formData.get('usulan_kelris') as string);
+        formData.set('butuh_verifikasi', 'true'); // <-- FLAG PENANDA
+      } else {
+        formData.set('asal_kelris', kelrisDropdown as string);
+        formData.set('butuh_verifikasi', 'false'); // <-- FLAG PENANDA
+      }
+    }
+    
     const result = await registerAction(formData);
 
     if (result) {
@@ -93,7 +108,7 @@ export default function RegisterPage() {
         <div className="flex bg-slate-100 dark:bg-slate-800/50 p-1 rounded-xl mb-8 transition-colors">
           <button
             type="button"
-            onClick={() => { setTipeUser('Eksternal'); setPopup({ ...popup, show: false }); }}
+            onClick={() => { setTipeUser('Eksternal'); setPopup({ ...popup, show: false }); setIsKelrisLainnya(false); }}
             className={`flex-1 py-2.5 text-sm font-bold rounded-lg transition-all duration-300 ${
               tipeUser === 'Eksternal' 
                 ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-sm' 
@@ -149,17 +164,36 @@ export default function RegisterPage() {
                 </div>
                 <div>
                   <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1 transition-colors">Asal Kelompok Riset</label>
-                  {/* PERUBAHAN: Input List diganti murni menjadi Dropdown Select */}
+                  {/* Dropdown Kelris */}
                   <select 
-                    name="asal_kelris" 
+                    name="kelris_dropdown" 
                     required={tipeUser === 'Internal'} 
+                    onChange={(e) => setIsKelrisLainnya(e.target.value === 'LAINNYA')}
                     className="w-full px-4 py-3 rounded-xl border border-blue-200 dark:border-blue-800 focus:ring-2 focus:ring-blue-500 outline-none bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm transition-colors duration-300 cursor-pointer"
                   >
                     <option value="">-- Pilih Kelompok Riset --</option>
                     {opsiKelris.map((val, idx) => (
                       <option key={idx} value={val}>{val}</option>
                     ))}
+                    {/* Opsi Tambahan untuk Usulan Baru */}
+                    <option value="LAINNYA" className="font-bold text-blue-600">Lainnya (Ajukan Kelris Baru...)</option>
                   </select>
+
+                  {/* Input Teks Usulan Kelris Baru (Muncul jika Lainnya dipilih) */}
+                  {isKelrisLainnya && (
+                    <div className="mt-3 animate-in fade-in slide-in-from-top-1">
+                      <input 
+                        type="text" 
+                        name="usulan_kelris" 
+                        required={isKelrisLainnya} 
+                        placeholder="Ketik nama usulan Kelris..." 
+                        className="w-full px-4 py-3 rounded-xl border-2 border-blue-300 dark:border-blue-700 focus:ring-2 focus:ring-blue-500 outline-none bg-blue-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder-slate-400 text-sm transition-colors duration-300" 
+                      />
+                      <p className="text-xs text-blue-600 dark:text-blue-400 mt-1.5 font-medium leading-tight">
+                        *Usulan ini akan ditinjau oleh Superadmin saat proses verifikasi akun.
+                      </p>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

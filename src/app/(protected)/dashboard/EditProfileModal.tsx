@@ -24,8 +24,9 @@ export default function EditProfileModal({ profile }: { profile: Profile }) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   
-  // State untuk menyimpan daftar Kelompok Riset dari master_data
+  // State untuk menyimpan opsi dari master_data
   const [kelrisOptions, setKelrisOptions] = useState<string[]>([]);
+  const [jenjangOptions, setJenjangOptions] = useState<string[]>([]);
 
   const isInternal = profile.tipe_user?.toLowerCase().includes('internal');
 
@@ -40,23 +41,25 @@ export default function EditProfileModal({ profile }: { profile: Profile }) {
     program_studi: profile.program_studi || '',
   });
 
-  // Fetch Master Data (Kelompok Riset) saat modal dibuka
+  // Fetch Master Data (Kelompok Riset & Jenjang Eksternal) saat modal dibuka
   useEffect(() => {
-    if (isOpen && isInternal) {
-      const fetchKelris = async () => {
+    if (isOpen) {
+      const fetchMasterData = async () => {
         const { data } = await supabase
           .from('master_data')
-          .select('nilai')
-          .eq('kategori', 'KELOMPOK_RISET')
+          .select('kategori, nilai')
+          .eq('is_aktif', true)
           .order('nilai', { ascending: true });
           
         if (data) {
-          setKelrisOptions(data.map(item => item.nilai));
+          // Pisahkan berdasarkan kategorinya masing-masing
+          setKelrisOptions(data.filter(item => item.kategori === 'KELOMPOK_RISET').map(item => item.nilai));
+          setJenjangOptions(data.filter(item => item.kategori === 'JENJANG_EKSTERNAL').map(item => item.nilai));
         }
       };
-      fetchKelris();
+      fetchMasterData();
     }
-  }, [isOpen, isInternal, supabase]);
+  }, [isOpen, supabase]);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -92,16 +95,6 @@ export default function EditProfileModal({ profile }: { profile: Profile }) {
       return;
     }
 
-    // Eksekusi auto-insert ke master_data jika user mengetik Kelris baru (Opsional)
-    if (isInternal && formData.asal_kelris) {
-      const kelrisBaru = formData.asal_kelris.trim();
-      const isExist = kelrisOptions.some(opt => opt.toLowerCase() === kelrisBaru.toLowerCase());
-      
-      if (!isExist) {
-        await supabase.from('master_data').insert([{ kategori: 'KELOMPOK_RISET', nilai: kelrisBaru }]);
-      }
-    }
-
     setIsOpen(false);
     setIsLoading(false);
     router.refresh();
@@ -118,7 +111,7 @@ export default function EditProfileModal({ profile }: { profile: Profile }) {
       </button>
 
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 overflow-y-auto">
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 overflow-y-auto">
           <div className="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-100 dark:border-slate-800 w-full max-w-lg p-6 md:p-8 my-8 relative animate-in fade-in zoom-in duration-200">
             <h2 className="text-xl font-extrabold text-slate-800 dark:text-slate-100 mb-6 flex items-center gap-2">
               <span className="w-2 h-6 bg-blue-500 rounded-full"></span>
@@ -141,29 +134,26 @@ export default function EditProfileModal({ profile }: { profile: Profile }) {
                 <input type="text" name="no_hp" value={formData.no_hp} onChange={handleChange} required className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm focus:ring-2 focus:ring-blue-500 outline-none transition-colors" />
               </div>
 
+              {/* KOLOM KHUSUS INTERNAL */}
               {isInternal && (
                 <div>
                   <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Kelompok Riset</label>
-                  
-                  {/* PENGGUNAAN DATALIST UNTUK AUTOCOMPLETE OPSI */}
-                  <input 
-                    type="text" 
+                  <select 
                     name="asal_kelris" 
                     value={formData.asal_kelris} 
                     onChange={handleChange} 
-                    list="kelris-options" // Menghubungkan input dengan datalist
                     required 
-                    placeholder="Ketik atau pilih dari daftar..."
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm focus:ring-2 focus:ring-blue-500 outline-none transition-colors" 
-                  />
-                  <datalist id="kelris-options">
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm focus:ring-2 focus:ring-blue-500 outline-none transition-colors cursor-pointer"
+                  >
+                    <option value="" disabled>-- Pilih Kelompok Riset --</option>
                     {kelrisOptions.map((opt, idx) => (
-                      <option key={idx} value={opt} />
+                      <option key={idx} value={opt}>{opt}</option>
                     ))}
-                  </datalist>
+                  </select>
                 </div>
               )}
 
+              {/* KOLOM KHUSUS EKSTERNAL */}
               {!isInternal && (
                 <>
                   <div>
@@ -181,13 +171,17 @@ export default function EditProfileModal({ profile }: { profile: Profile }) {
                     </div>
                     <div>
                       <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Jenjang</label>
-                      <select name="jenjang_eksternal" value={formData.jenjang_eksternal} onChange={handleChange} required className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm focus:ring-2 focus:ring-blue-500 outline-none transition-colors">
-                        <option value="S1">S1</option>
-                        <option value="S2">S2</option>
-                        <option value="S3">S3</option>
-                        <option value="D3/D4">D3/D4</option>
-                        <option value="Postdoc">Postdoc</option>
-                        <option value="Lainnya">Lainnya</option>
+                      <select 
+                        name="jenjang_eksternal" 
+                        value={formData.jenjang_eksternal} 
+                        onChange={handleChange} 
+                        required 
+                        className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm focus:ring-2 focus:ring-blue-500 outline-none transition-colors cursor-pointer"
+                      >
+                        <option value="" disabled>-- Pilih Jenjang --</option>
+                        {jenjangOptions.map((opt, idx) => (
+                          <option key={idx} value={opt}>{opt}</option>
+                        ))}
                       </select>
                     </div>
                   </div>

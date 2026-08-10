@@ -56,9 +56,10 @@ export async function registerAction(formData: FormData) {
   const no_hp = formData.get('no_hp') as string;
   const tipe_user = formData.get('tipe_user') as 'Internal' | 'Eksternal';
   
-  // Ekstrak data baru
+  // Ekstrak data baru & Flag Verifikasi
   const nimNik = formData.get('nim_nik') as string;
   const programStudi = formData.get('program_studi') as string;
+  const butuhVerifikasi = formData.get('butuh_verifikasi') === 'true';
 
   // 2. Daftarkan akun ke sistem Auth Supabase
   const { data: authData, error: authError } = await supabase.auth.signUp({
@@ -70,13 +71,24 @@ export async function registerAction(formData: FormData) {
     return { success: false, message: authError?.message || 'Gagal mendaftar.' };
   }
 
-  // 3. Susun data profil berdasarkan Tipe User
+  // 3. Tentukan Status Akun secara Dinamis
+  let statusAkun = 'Menunggu Verifikasi Host'; // Default untuk Eksternal
+  
+  if (tipe_user === 'Internal') {
+    if (butuhVerifikasi) {
+      statusAkun = 'Menunggu Verifikasi Admin'; // Tahan jika mengusulkan Kelris baru
+    } else {
+      statusAkun = 'Aktif'; // Langsung aktif jika pilih Kelris yang sudah ada
+    }
+  }
+
+  // 4. Susun data profil berdasarkan Tipe User
   const profileData: any = {
     id: authData.user.id,
     nama_lengkap,
     no_hp,
     tipe_user,
-    status_akun: tipe_user === 'Internal' ? 'Aktif' : 'Menunggu Verifikasi Host',
+    status_akun: statusAkun,
   };
 
   if (tipe_user === 'Internal') {
@@ -95,7 +107,7 @@ export async function registerAction(formData: FormData) {
     profileData.program_studi = programStudi;
   }
 
-  // 4. Masukkan data ke tabel profiles
+  // 5. Masukkan data ke tabel profiles
   const { error: profileError } = await supabase.from('profiles').insert([profileData]);
 
   if (profileError) {
@@ -103,26 +115,13 @@ export async function registerAction(formData: FormData) {
   }
 
   // =========================================================================
-  // 5. LOGIKA SINKRONISASI MASTER DATA (AUTO-POPULATE)
+  // 6. LOGIKA SINKRONISASI MASTER DATA (HANYA INSTANSI)
   // =========================================================================
   try {
-    if (tipe_user === 'Internal' && profileData.asal_kelris) {
-      const kelrisBaru = profileData.asal_kelris.trim();
-      
-      // Cek apakah Kelris sudah ada (case-insensitive)
-      const { data: existingKelris } = await supabase
-        .from('master_data')
-        .select('id')
-        .eq('kategori', 'KELOMPOK_RISET')
-        .ilike('nilai', kelrisBaru)
-        .maybeSingle();
+    // Catatan: Sinkronisasi KELOMPOK_RISET dihapus karena Kelris baru
+    // kini harus melalui tinjauan dan persetujuan (input manual) Superadmin.
 
-      // Jika belum ada, masukkan diam-diam ke master_data
-      if (!existingKelris && kelrisBaru !== '') {
-        await supabase.from('master_data').insert([{ kategori: 'KELOMPOK_RISET', nilai: kelrisBaru }]);
-      }
-    } 
-    else if (tipe_user === 'Eksternal' && profileData.instansi) {
+    if (tipe_user === 'Eksternal' && profileData.instansi) {
       const instansiBaru = profileData.instansi.trim();
       
       // Cek apakah Instansi sudah ada (case-insensitive)

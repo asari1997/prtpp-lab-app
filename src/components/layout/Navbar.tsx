@@ -76,8 +76,12 @@ export default function Navbar() {
               { count: perp },
               { count: bebas }
             ] = await Promise.all([
-              supabase.from('jadwal_reservasi').select('*', { count: 'exact', head: true }).eq('persetujuan_admin', 'Menunggu').in('persetujuan_host', ['Disetujui', 'Tidak Perlu']).neq('status_reservasi', 'Batal'),
-              supabase.from('pengajuan_inventaris').select('*, katalog_inventaris!inner(kategori_kepemilikan)', { count: 'exact', head: true }).eq('katalog_inventaris.kategori_kepemilikan', 'Fasilitas Lab').eq('persetujuan_pemilik', 'Menunggu').neq('status_pengajuan', 'Batal'),
+              supabase.from('jadwal_reservasi')
+  .select('*', { count: 'exact', head: true })
+  .eq('status_reservasi', 'Menunggu Persetujuan') // <-- Ganti baris ini
+  .eq('persetujuan_admin', 'Menunggu')
+  .in('persetujuan_host', ['Disetujui', 'Tidak Perlu']),
+  supabase.from('pengajuan_inventaris').select('*, katalog_inventaris!inner(kategori_kepemilikan)', { count: 'exact', head: true }).eq('katalog_inventaris.kategori_kepemilikan', 'Fasilitas Lab').eq('persetujuan_pemilik', 'Menunggu').neq('status_pengajuan', 'Batal'),
               supabase.from('profiles').select('*', { count: 'exact', head: true }).eq('status_akun', 'Menunggu Verifikasi Admin'),
               supabase.from('laporan_k3').select('*', { count: 'exact', head: true }).or('status_laporan.is.null,status_laporan.eq.Baru,status_laporan.eq.Menunggu Tindakan'),
               supabase.from('pengajuan_lembur').select('*', { count: 'exact', head: true }).eq('persetujuan_admin', 'Menunggu').in('persetujuan_host', ['Disetujui', 'Tidak Perlu']).neq('status_pengajuan', 'Batal'),

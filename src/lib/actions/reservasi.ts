@@ -407,3 +407,46 @@ export async function updatePersetujuanHost(reservasiId: string, keputusan: 'Dis
   revalidatePath('/jadwal');
   return { success: true };
 }
+
+export async function buatReservasiInstan(alatId: string) {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+
+  if (!user) return { success: false, message: 'Harus login terlebih dahulu.' };
+
+  // Waktu saat ini
+  const sekarang = new Date();
+  
+  // Waktu selesai (1 jam ke depan)
+  const satuJamKedepan = new Date(sekarang.getTime() + 60 * 60 * 1000);
+
+  // =====================================================================
+  // FUNGSI HELPER: Format ke string lokal (WIB) tanpa embel-embel UTC ('Z')
+  // Menghasilkan format: YYYY-MM-DDTHH:mm:ss
+  // =====================================================================
+  const formatWIB = (d: Date) => {
+    // Tarik waktu ke zona Asia/Jakarta
+    const wibDate = new Date(d.toLocaleString('en-US', { timeZone: 'Asia/Jakarta' }));
+    
+    const yyyy = wibDate.getFullYear();
+    const mm = String(wibDate.getMonth() + 1).padStart(2, '0');
+    const dd = String(wibDate.getDate()).padStart(2, '0');
+    const hh = String(wibDate.getHours()).padStart(2, '0');
+    const min = String(wibDate.getMinutes()).padStart(2, '0');
+    const ss = String(wibDate.getSeconds()).padStart(2, '0');
+    
+    return `${yyyy}-${mm}-${dd}T${hh}:${min}:${ss}`;
+  };
+
+  const { error } = await supabase.from('jadwal_reservasi').insert([{
+    user_id: user.id,
+    alat_id: alatId,
+    waktu_mulai_rencana: formatWIB(sekarang),
+    waktu_selesai_rencana: formatWIB(satuJamKedepan),
+    status_reservasi: 'Disetujui' // Langsung disetujui agar masuk jadwal aktif
+  }]);
+
+  if (error) return { success: false, message: error.message };
+
+  return { success: true };
+}

@@ -21,7 +21,7 @@ export default async function AdminReservasiPage(props: {
 
   const searchParams = await props.searchParams;
   const filterLokasi = searchParams?.lokasi || '';
-  const filterStatus = searchParams?.status || ''; // <-- Filter Status Baru
+  const filterStatus = searchParams?.status || '';
   
   const currentPage = Number(searchParams?.page) || 1;
   const ITEMS_PER_PAGE = 10;
@@ -35,6 +35,7 @@ export default async function AdminReservasiPage(props: {
       waktu_selesai_rencana,
       status_reservasi,
       persetujuan_host,
+      persetujuan_admin,
       tujuan_riset,
       profiles!user_id ( nama_lengkap, instansi, tipe_user, poin_disiplin ), 
       katalog_alat!inner ( nama_alat, wajib_acc_admin, lokasi ),
@@ -46,9 +47,6 @@ export default async function AdminReservasiPage(props: {
     query = query.eq('katalog_alat.lokasi', filterLokasi);
   }
   
-  // ==========================================
-  // LOGIKA FILTER STATUS API
-  // ==========================================
   if (filterStatus) {
     query = query.eq('status_reservasi', filterStatus);
   }
@@ -66,16 +64,62 @@ export default async function AdminReservasiPage(props: {
 
   // Pengurutan Kustom
   const reservasiTersortir = [...reservasi].sort((a, b) => {
-    const bobotA = a.status_reservasi === 'Menunggu Persetujuan' ? 0 : 1;
-    const bobotB = b.status_reservasi === 'Menunggu Persetujuan' ? 0 : 1;
+    
+    // =========================================================
+    // TAHAP 1: PENENTUAN KELAS PRIORITAS (Bobot 0-3)
+    // =========================================================
+    const getBobot = (item: any) => {
+      
+      // Pastikan status utamanya benar-benar masih aktif menunggu
+      if (item.status_reservasi === 'Menunggu Persetujuan') {
+        // Kelompok 1: Perlu ACC Admin (Host sudah ACC atau tidak perlu)
+        if (
+          (item.persetujuan_host === 'Tidak Perlu' || item.persetujuan_host === 'Disetujui') &&
+          item.persetujuan_admin === 'Menunggu'
+        ) {
+          return 0;
+        }
+        
+        // Kelompok 2: Tertahan di Host
+        if (item.persetujuan_host === 'Menunggu') {
+          return 1;
+        }
+      }
+      
+      // Kelompok 3: Sedang Berjalan
+      if (item.status_reservasi === 'Sedang Berjalan') {
+        return 2;
+      }
 
+      // Kelompok 4: Status riwayat lainnya (Disetujui, Selesai, Ditolak, Batal)
+      return 3;
+    };
+
+    const bobotA = getBobot(a);
+    const bobotB = getBobot(b);
+
+    // =========================================================
+    // TAHAP 2: PENGURUTAN BERDASARKAN KELAS
+    // =========================================================
+    // Karena 0 < 1 < 2 < 3, maka Kelompok 1 otomatis paling atas, 
+    // disusul Kelompok 2, Kel. 3, dan Kel. 4.
     if (bobotA !== bobotB) {
-      return bobotA - bobotB;
+      return bobotA - bobotB; 
     }
 
-    const waktuA = a.waktu_mulai_rencana ? new Date(a.waktu_mulai_rencana).getTime() : 0;
-    const waktuB = b.waktu_mulai_rencana ? new Date(b.waktu_mulai_rencana).getTime() : 0;
-    return waktuB - waktuA; 
+    // =========================================================
+    // TAHAP 3: PENGURUTAN TANGGAL DALAM KELAS YANG SAMA
+    // =========================================================
+    const waktuA = a.waktu_mulai_rencana ? new Date(a.waktu_mulai_rencana).getTime() : Infinity;
+    const waktuB = b.waktu_mulai_rencana ? new Date(b.waktu_mulai_rencana).getTime() : Infinity;
+
+    if (bobotA === 0 || bobotA === 1) {
+      // Kelompok 1 & 2: Urutkan dari waktu terdekat (Ascending)
+      return waktuA - waktuB;
+    } else {
+      // Kelompok 3 & 4: Urutkan dari waktu terjauh/terbaru (Descending)
+      return waktuB - waktuA; 
+    }
   });
 
   const totalItems = reservasiTersortir.length;
@@ -86,7 +130,7 @@ export default async function AdminReservasiPage(props: {
   const getPageUrl = (page: number) => {
     const params = new URLSearchParams();
     if (filterLokasi) params.set('lokasi', filterLokasi);
-    if (filterStatus) params.set('status', filterStatus); // <- Set Status di URL
+    if (filterStatus) params.set('status', filterStatus);
     params.set('page', page.toString());
     return `/admin/reservasi?${params.toString()}`;
   };

@@ -17,11 +17,11 @@ export default async function AdminDashboardHub() {
   // 2. AMBIL JUMLAH (COUNT) DATA YANG MENUNGGU PERSETUJUAN
   
   const { count: pendingAlat } = await supabase
-    .from('jadwal_reservasi')
-    .select('*', { count: 'exact', head: true })
-    .eq('persetujuan_admin', 'Menunggu')
-    .in('persetujuan_host', ['Disetujui', 'Tidak Perlu'])
-    .neq('status_reservasi', 'Batal');
+  .from('jadwal_reservasi')
+  .select('*', { count: 'exact', head: true })
+  .eq('status_reservasi', 'Menunggu Persetujuan') // <-- Ganti baris ini
+  .eq('persetujuan_admin', 'Menunggu')
+  .in('persetujuan_host', ['Disetujui', 'Tidak Perlu']);
 
   const { count: pendingInventaris } = await supabase
     .from('pengajuan_inventaris')

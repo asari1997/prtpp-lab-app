@@ -79,16 +79,39 @@ export async function upsertAlat(formData: FormData, id?: string) {
   const spekLabel = formData.get('spek_label') as string;
   const spekValue = formData.get('spek_value') as string;
 
-  // =========================================================================
-  // PERBAIKAN: Tangkap Nilai Checkbox Aturan Bisnis & Multi-hari
-  // =========================================================================
+  // 3. Tangkap Nilai Checkbox Aturan Bisnis & Multi-hari
   const wajibAccAdmin = formData.get('wajib_acc_admin') === 'on';
   const bisaDigunakanBersama = formData.get('bisa_digunakan_bersama') === 'on';
   const izinMultihari = formData.get('izin_multihari') === 'on';
   const maksimalHariRaw = formData.get('maksimal_hari_reservasi');
   const maksimalHari = maksimalHariRaw ? parseInt(maksimalHariRaw as string, 10) : 1;
+  const isTanpaBooking = formData.get('is_tanpa_booking') === 'on';
 
-  // 3. Susun Objek Spesifikasi
+  // =========================================================================
+  // PERBAIKAN: EKSTRAKSI PARAMETER LOGBOOK YANG KOKOH
+  // =========================================================================
+  let parameter_logbook: string[] = [];
+  
+  // Ambil semua entitas dengan name="parameter_logbook"
+  const rawParams = formData.getAll('parameter_logbook');
+  
+  // Bersihkan dari input hidden yang kosong
+  const validParams = rawParams.map(p => p.toString()).filter(p => p.trim() !== '');
+
+  if (validParams.length === 1 && validParams[0].startsWith('[')) {
+    // Skenario 1: Disubmit sebagai satu kesatuan String JSON (Dari React State)
+    try {
+      parameter_logbook = JSON.parse(validParams[0]);
+    } catch (e) {
+      console.error("Gagal parse JSON parameter logbook", e);
+    }
+  } else if (validParams.length > 0) {
+    // Skenario 2: Disubmit sebagai multiple input berulang (<input name="parameter_logbook" />)
+    parameter_logbook = validParams;
+  }
+  // =========================================================================
+
+  // 4. Susun Objek Spesifikasi
   const spesifikasiObj: any = { 
     desc: formData.get('deskripsi') as string,
     gambar: gambarUrl 
@@ -98,29 +121,29 @@ export async function upsertAlat(formData: FormData, id?: string) {
     spesifikasiObj.spekKunci = { label: spekLabel, value: spekValue };
   }
 
-  const parameter_logbook = JSON.parse((formData.get('parameter_logbook') as string) || '[]');
-
+  // 5. Rakit Payload Database
   const dataAlat = {
     nama_alat: namaAlat,
     kategori: kategoriVal,
     lokasi: lokasiVal,
     status_operasional: statusOp,
     spesifikasi: spesifikasiObj,
-    parameter_logbook: parameter_logbook,
+    parameter_logbook: parameter_logbook,      // Data array murni siap masuk DB
     wajib_acc_admin: wajibAccAdmin,          
     bisa_digunakan_bersama: bisaDigunakanBersama, 
-    izin_multihari: izinMultihari,               // <-- TAMBAHAN BARU
-    maksimal_hari_reservasi: maksimalHari        // <-- TAMBAHAN BARU
+    izin_multihari: izinMultihari,              
+    maksimal_hari_reservasi: maksimalHari,      
+    is_tanpa_booking: isTanpaBooking            
   };
 
-  // 4. Simpan ke Database
+  // 6. Simpan ke Database
   const result = id 
     ? await supabase.from('katalog_alat').update(dataAlat).eq('id', id)
     : await supabase.from('katalog_alat').insert([dataAlat]);
 
   if (result.error) return { success: false, message: result.error.message };
   
-  // 5. LOGIKA SINKRONISASI MASTER DATA (AUTO-POPULATE)
+  // 7. LOGIKA SINKRONISASI MASTER DATA (AUTO-POPULATE)
   try {
     if (kategoriVal) {
       const trimmedKategori = kategoriVal.trim();

@@ -1,5 +1,5 @@
 // src/app/(protected)/admin/katalog/tambah/page.tsx
-import { createClient } from '../../../../../lib/supabase/server'; // Sesuaikan kedalaman path
+import { createClient } from '../../../../../lib/supabase/server';
 import AlatForm from '../AlatForm';
 
 export default async function TambahAlatPage() {
@@ -17,7 +17,7 @@ export default async function TambahAlatPage() {
         <p className="text-slate-500 dark:text-slate-400 mt-1 transition-colors">Masukkan detail alat baru untuk ditambahkan ke katalog publik.</p>
       </div>
       
-      {/* Oper props opsi ke form */}
+      {/* Oper props opsi ke form (tanpa initialData karena ini instrumen baru) */}
       <AlatForm opsiKategori={opsiKategori} opsiLokasi={opsiLokasi} />
     </div>
   );

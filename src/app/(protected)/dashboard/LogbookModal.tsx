@@ -3,7 +3,7 @@
 
 import { useState } from 'react';
 import { submitLogbook } from '../../../lib/actions/reservasi';
-import { Star } from 'lucide-react'; // Gunakan icon bintang dari lucide
+import { Star } from 'lucide-react';
 
 interface LogbookModalProps {
   reservasi: any;
@@ -20,20 +20,34 @@ export default function LogbookModal({ reservasi, onClose }: LogbookModalProps) 
   const [hoverLayanan, setHoverLayanan] = useState(0);
   
   // =========================================================================
-  // LOGIKA PARSING CERDAS: Memastikan parameter selalu dibaca sebagai Array
+  // LOGIKA PARSING CERDAS YANG DIPERKUAT (Robust Parsing)
   // =========================================================================
   let parameters: string[] = [];
   const rawParams = reservasi.katalog_alat?.parameter_logbook;
   
-  if (Array.isArray(rawParams)) {
-    parameters = rawParams;
-  } else if (typeof rawParams === 'string' && rawParams.trim() !== '') {
-    try {
-      parameters = JSON.parse(rawParams);
-    } catch {
-      parameters = rawParams.split(',').map(s => s.trim());
+  if (rawParams) {
+    if (Array.isArray(rawParams)) {
+      parameters = rawParams;
+    } else if (typeof rawParams === 'string' && rawParams.trim() !== '') {
+      try {
+        const parsed = JSON.parse(rawParams);
+        if (Array.isArray(parsed)) {
+          parameters = parsed;
+        } else {
+          parameters = [parsed.toString()];
+        }
+      } catch {
+        parameters = rawParams.split(',').map(s => s.trim()).filter(s => s !== '');
+      }
+    } else if (typeof rawParams === 'object') {
+       // Menangani kasus jika JSONB Supabase mengembalikan object, bukan array
+       // Contoh: { "0": "Suhu", "1": "Waktu" }
+       parameters = Object.values(rawParams).map(String);
     }
   }
+
+  // Membersihkan array dari elemen kosong
+  parameters = parameters.filter(param => param && param.trim() !== '');
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -50,7 +64,8 @@ export default function LogbookModal({ reservasi, onClose }: LogbookModalProps) 
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4 transition-all duration-300">
+    // FIX SCROLLING: Menghapus 'transition-all duration-300' dari container utama yang sering menyebabkan layout thrashing saat scroll
+    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
       <div className="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl w-full max-w-2xl overflow-hidden animate-in zoom-in duration-200 border border-slate-100 dark:border-slate-800 transition-colors">
         
         <div className="p-6 border-b border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 transition-colors">
@@ -58,7 +73,8 @@ export default function LogbookModal({ reservasi, onClose }: LogbookModalProps) 
           <p className="text-sm text-slate-500 dark:text-slate-400 transition-colors">{reservasi.katalog_alat?.nama_alat}</p>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-8 max-h-[75vh] overflow-y-auto">
+        {/* FIX SCROLLING: Menggunakan overscroll-contain agar scroll tidak bocor ke body belakang */}
+        <form onSubmit={handleSubmit} className="p-6 space-y-8 max-h-[75vh] overflow-y-auto overscroll-contain">
           
           {/* ============================== */}
           {/* BAGIAN 1: PENGISIAN LOGBOOK */}
@@ -92,13 +108,13 @@ export default function LogbookModal({ reservasi, onClose }: LogbookModalProps) 
               </div>
             </div>
 
-            {/* AREA PARAMETER DINAMIS */}
+            {/* AREA PARAMETER DINAMIS YANG TELAH DIPERBAIKI */}
             {parameters.length > 0 && (
               <div className="space-y-4 pt-4 pb-4 bg-blue-50/50 dark:bg-blue-900/20 p-4 rounded-2xl border border-blue-100 dark:border-blue-900/50 mb-4 transition-colors duration-300">
                 <h4 className="text-xs font-extrabold text-blue-600 dark:text-blue-400 uppercase tracking-wider transition-colors">Parameter Alat Spesifik</h4>
                 <div className="grid grid-cols-1 gap-3">
-                  {parameters.map((param: string) => (
-                    <div key={param}>
+                  {parameters.map((param: string, index: number) => (
+                    <div key={`${param}-${index}`}>
                       <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1 transition-colors">{param}</label>
                       <input 
                         type="text" 

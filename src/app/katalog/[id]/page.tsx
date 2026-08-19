@@ -3,6 +3,7 @@ import { createClient } from '../../../lib/supabase/server';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import Calendar from '../../../components/reservasi/Calendar';
+import InstantReserveButton from '../../../components/reservasi/InstantReserveButton';
 
 export default async function AlatDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const supabase = await createClient();
@@ -171,20 +172,47 @@ export default async function AlatDetailPage({ params }: { params: Promise<{ id:
         {/* KOLOM KANAN: Jadwal & Reservasi */}
         <div className="lg:col-span-5 sticky top-24">
           <div className="bg-white dark:bg-slate-900 rounded-3xl border-2 border-blue-600/20 dark:border-blue-500/20 p-6 md:p-8 shadow-xl dark:shadow-none space-y-6 transition-colors duration-300">
-            <div>
-              <h2 className="text-xl font-black text-slate-800 dark:text-slate-100 transition-colors">Cek Ketersediaan</h2>
-              <p className="text-xs font-bold text-slate-400 dark:text-slate-500 mt-1 uppercase tracking-wider transition-colors">Pilih tanggal penggunaan alat</p>
-            </div>
-
-            <Calendar 
-              alatId={alat.id} 
-              statusAlat={alat.status_operasional} 
-              isLoggedIn={isLoggedIn} 
-              bookedDates={bookedDates} 
-              allReservations={allReservations} // Data yang sudah dipecah spesifik jamnya dikirim ke sini
-            />
             
-            {!isInternal && (
+            {/* CEK LOGIKA TANPA BOOKING */}
+            {alat.is_tanpa_booking ? (
+              
+              // TAMPILAN UNTUK ALAT BEBAS BOOKING
+              <div className="text-center space-y-4 py-4">
+                <div className="w-16 h-16 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-500 rounded-full flex items-center justify-center mx-auto mb-2">
+                  <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                </div>
+                <h2 className="text-xl font-black text-slate-800 dark:text-slate-100">Alat Siap Pakai</h2>
+                <p className="text-sm text-slate-500 dark:text-slate-400">
+                  Alat ini tidak memerlukan reservasi jadwal. Anda bisa langsung menambahkannya ke Dasbor untuk digunakan saat ini juga.
+                </p>
+                
+                {/* 
+                  Di sini Anda bisa memanggil Client Component yang berisi tombol 
+                  untuk mengeksekusi action `buatReservasiInstan` di atas.
+                */}
+                <InstantReserveButton alatId={alat.id} isLoggedIn={isLoggedIn} />
+              </div>
+
+            ) : (
+
+              // TAMPILAN KALENDER NORMAL UNTUK ALAT BIASA
+              <>
+                <div>
+                  <h2 className="text-xl font-black text-slate-800 dark:text-slate-100 transition-colors">Cek Ketersediaan</h2>
+                  <p className="text-xs font-bold text-slate-400 dark:text-slate-500 mt-1 uppercase tracking-wider transition-colors">Pilih tanggal penggunaan alat</p>
+                </div>
+
+                <Calendar 
+                  alatId={alat.id} 
+                  statusAlat={alat.status_operasional} 
+                  isLoggedIn={isLoggedIn} 
+                  bookedDates={bookedDates} 
+                  allReservations={allReservations} 
+                />
+              </>
+            )}
+
+            {!isInternal && !alat.is_tanpa_booking && (
               <div className="pt-4 border-t border-slate-100 dark:border-slate-800 transition-colors">
                  <div className="flex items-start gap-3 p-3 bg-amber-50 dark:bg-amber-950/30 rounded-xl border border-amber-100 dark:border-amber-900/40 transition-colors duration-300">
                     <span className="text-lg">⚠️</span>

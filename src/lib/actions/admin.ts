@@ -365,3 +365,23 @@ export async function setKuotaKelris(formData: FormData) {
   revalidatePath('/superadmin');
   return { success: true };
 }
+
+export async function bulkInsertInventaris(items: any[]) {
+  const supabase = await createClient();
+  
+  // Validasi peran admin
+  const { data: { user } } = await supabase.auth.getUser();
+  const { data: profile } = await supabase.from('profiles').select('role').eq('id', user?.id).single();
+  if (profile?.role !== 'admin' && profile?.role !== 'superadmin') {
+    return { success: false, message: 'Akses ditolak.' };
+  }
+
+  const { error } = await supabase.from('katalog_inventaris').insert(items);
+
+  if (error) {
+    return { success: false, message: error.message };
+  }
+
+  revalidatePath('/admin/inventaris');
+  return { success: true };
+}

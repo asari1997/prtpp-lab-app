@@ -294,3 +294,32 @@ export async function updateStokAction(id: string, stokBaru: number) {
   revalidatePath('/dashboard');
   return { success: true };
 }
+
+export async function bulkInsertStokProyek(items: any[]) {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { success: false, message: 'Harus masuk (login) terlebih dahulu.' };
+  }
+
+  // Petakan data agar otomatis diset sebagai inventaris proyek milik user yang login
+  const payload = items.map(item => ({
+    nama_barang: item.nama_barang,
+    kategori: item.kategori || 'Umum',
+    stok: item.stok || 0,
+    satuan: item.satuan || 'Pcs',
+    lokasi_simpan: item.lokasi_simpan || '-',
+    kategori_kepemilikan: 'Pribadi/Proyek',
+    pemilik_id: user.id
+  }));
+
+  const { error } = await supabase.from('katalog_inventaris').insert(payload);
+
+  if (error) {
+    return { success: false, message: error.message };
+  }
+
+  revalidatePath('/dashboard');
+  return { success: true };
+}

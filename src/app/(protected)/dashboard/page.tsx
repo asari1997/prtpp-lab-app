@@ -13,6 +13,7 @@ import VerifikasiAkunButtons from './VerifikasiAkunButtons';
 import StokProyekList from './StokProyekList';
 import PanelPermintaanDanArsip from './PanelPermintaanDanArsip';
 import EditProfileModal from './EditProfileModal';
+import TambahStokProyekMenu from './TambahStokProyekMenu';
 
 export const dynamic = 'force-dynamic';
 
@@ -199,8 +200,8 @@ export default async function DashboardPage() {
           </div>
         </div>
 
-        {/* Kontainer Tombol Kanan (Aksi) */}
-        <div className="flex gap-3 z-0 w-full md:w-auto relative mt-4 md:mt-0">
+        {/* Ganti 'z-0' menjadi 'z-30' agar context modal/dropdown berada di lapisan atas */}
+        <div className="flex gap-3 z-30 w-full md:w-auto relative mt-4 md:mt-0">
           
           {isAksesTerkunci ? (
             <button 
@@ -216,11 +217,7 @@ export default async function DashboardPage() {
             </Link>
           )}
 
-          {isInternal && (
-            <Link href="/dashboard/inventaris/tambah" className="flex-1 md:flex-none text-center bg-emerald-500 dark:bg-emerald-600 text-emerald-950 dark:text-white px-6 py-3 rounded-xl text-sm font-bold hover:bg-emerald-400 dark:hover:bg-emerald-500 transition-colors shadow-lg border border-emerald-400/50">
-              + Stok Bahan
-            </Link>
-          )}
+          {isInternal && <TambahStokProyekMenu />}
         </div>
       </div>
 

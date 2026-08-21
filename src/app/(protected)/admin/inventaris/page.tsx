@@ -5,6 +5,7 @@ import Link from 'next/link';
 import InventoryActionButtons from '../../dashboard/InventoryActionButtons';
 import AmbilBarangButton from './AmbilBarangButton';
 import AdminInventarisTable from './AdminInventarisTable';
+import TambahBarangMenu from './TambahBarangMenu';
 
 export default async function AdminInventarisPage() {
   const supabase = await createClient();
@@ -61,12 +62,9 @@ export default async function AdminInventarisPage() {
           <h1 className="text-3xl font-extrabold text-slate-800 dark:text-slate-100 tracking-tight transition-colors">Manajemen Inventaris</h1>
           <p className="text-slate-500 dark:text-slate-400 mt-1 transition-colors">Kelola stok bahan habis pakai dan proses permintaan periset.</p>
         </div>
-        <Link 
-          href="/admin/inventaris/tambah" 
-          className="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-3 rounded-2xl font-bold shadow-md transition flex items-center gap-2 shrink-0"
-        >
-          <span>+</span> Tambah Barang Baru
-        </Link>
+
+        {/* GUNAKAN MENU BARU DI SINI */}
+        <TambahBarangMenu />
       </div>
 
       {/* SEKSI 1: PERMINTAAN PERLU DIPROSES */}

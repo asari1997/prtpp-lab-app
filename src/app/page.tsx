@@ -3,15 +3,14 @@ import { createClient } from '../lib/supabase/server';
 import AlatList from '../components/layout/AlatList';
 import SearchBar from './SearchBar';
 
-export default async function Home({
-  searchParams,
-}: {
-  searchParams: { q?: string };
+export default async function Home(props: {
+  searchParams: Promise<{ q?: string }>;
 }) {
   const supabase = await createClient();
-  const searchQuery = searchParams.q || '';
+  const searchParams = await props.searchParams;
+  const searchQuery = searchParams?.q || '';
   
-  // 1. Ambil SEMUA data alat
+  // 1. Ambil SEMUA data alat (termasuk kolom is_tanpa_booking)
   const { data: katalogAlat } = await supabase
     .from('katalog_alat')
     .select('*')
@@ -20,7 +19,10 @@ export default async function Home({
   const instrumen = katalogAlat ?? [];
 
   // 2. Ambil MASTER DATA untuk opsi Filter
-  const { data: masterData } = await supabase.from('master_data').select('*').eq('is_aktif', true);
+  const { data: masterData } = await supabase
+    .from('master_data')
+    .select('*')
+    .eq('is_aktif', true);
   
   const opsiKategori = masterData?.filter(d => d.kategori === 'KATEGORI_ALAT').map(d => d.nilai) || [];
   const opsiLokasi = masterData?.filter(d => d.kategori === 'LOKASI_LAB').map(d => d.nilai) || [];
@@ -37,7 +39,7 @@ export default async function Home({
             Cari, cek ketersediaan, dan reservasi instrumen laboratorium secara real-time.
           </p>
 
-          {/* Kontainer SearchBar dengan lebar yang dibatasi (max-w-2xl) agar proporsional */}
+          {/* SearchBar */}
           <div className="max-w-2xl mx-auto bg-white/10 dark:bg-slate-800/50 p-2 rounded-2xl md:rounded-full backdrop-blur-sm border border-white/20 dark:border-slate-700/50 transition-colors duration-300">
             <SearchBar />
           </div>

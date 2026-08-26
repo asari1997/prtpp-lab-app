@@ -408,45 +408,49 @@ export async function updatePersetujuanHost(reservasiId: string, keputusan: 'Dis
   return { success: true };
 }
 
+
 export async function buatReservasiInstan(alatId: string) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
 
   if (!user) return { success: false, message: 'Harus login terlebih dahulu.' };
 
-  // Waktu saat ini
+  // 1. Ambil data profil pemohon untuk mengecek host_id (jika user eksternal)
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('host_id, tipe_user')
+    .eq('id', user.id)
+    .single();
+
   const sekarang = new Date();
-  
-  // Waktu selesai (1 jam ke depan)
   const satuJamKedepan = new Date(sekarang.getTime() + 60 * 60 * 1000);
 
-  // =====================================================================
-  // FUNGSI HELPER: Format ke string lokal (WIB) tanpa embel-embel UTC ('Z')
-  // Menghasilkan format: YYYY-MM-DDTHH:mm:ss
-  // =====================================================================
+  // Format string WIB (Asia/Jakarta)
   const formatWIB = (d: Date) => {
-    // Tarik waktu ke zona Asia/Jakarta
     const wibDate = new Date(d.toLocaleString('en-US', { timeZone: 'Asia/Jakarta' }));
-    
     const yyyy = wibDate.getFullYear();
     const mm = String(wibDate.getMonth() + 1).padStart(2, '0');
     const dd = String(wibDate.getDate()).padStart(2, '0');
     const hh = String(wibDate.getHours()).padStart(2, '0');
     const min = String(wibDate.getMinutes()).padStart(2, '0');
     const ss = String(wibDate.getSeconds()).padStart(2, '0');
-    
     return `${yyyy}-${mm}-${dd}T${hh}:${min}:${ss}`;
   };
 
+  // 2. Insert dengan status BYPASS PENUH (Host & Admin langsung lolos)
   const { error } = await supabase.from('jadwal_reservasi').insert([{
     user_id: user.id,
     alat_id: alatId,
+    host_id: profile?.host_id || null, // Tetap kaitkan ke host jika ada, untuk catatan riwayat
     waktu_mulai_rencana: formatWIB(sekarang),
     waktu_selesai_rencana: formatWIB(satuJamKedepan),
-    status_reservasi: 'Disetujui' // Langsung disetujui agar masuk jadwal aktif
+    status_reservasi: 'Disetujui',       // Langsung Disetujui
+    persetujuan_host: 'Disetujui',       // Bypass ACC Host
+    persetujuan_admin: 'Disetujui'      // Bypass ACC Admin
   }]);
 
   if (error) return { success: false, message: error.message };
 
+  revalidatePath('/dashboard');
   return { success: true };
 }

@@ -2,77 +2,137 @@
 'use client';
 
 import { useState } from 'react';
-import { updateStatusReservasi } from '../../../../lib/actions/admin';
-// Kita impor updateLiveTracking yang sudah dibuat di reservasi.ts sebelumnya
-import { updateLiveTracking } from '../../../../lib/actions/reservasi';
+import { updatePersetujuanAdmin } from '../../../../lib/actions/reservasi';
 
-interface ActionButtonsProps {
+export default function ActionButtons({
+  reservasiId,
+  statusReservasi
+}: {
   reservasiId: string;
   statusReservasi: string;
-}
+}) {
+  const [loading, setLoading] = useState(false);
+  const [showTolakModal, setShowTolakModal] = useState(false);
+  const [alasan, setAlasan] = useState('');
 
-export default function ActionButtons({ reservasiId, statusReservasi }: ActionButtonsProps) {
-  const [isProcessing, setIsProcessing] = useState(false);
-
-  // Fungsi untuk Menyetujui/Menolak (Status: Menunggu Persetujuan)
-  const handleAction = async (keputusan: string) => {
-    if (confirm(`Apakah Anda yakin ingin me-${keputusan.toLowerCase()} reservasi ini?`)) {
-      setIsProcessing(true);
-      const result = await updateStatusReservasi(reservasiId, keputusan);
-      
-      if (!result.success) {
-        alert(result.message || 'Gagal mengubah status');
+  const handleSetuju = async () => {
+    if (!confirm('Setujui pengajuan reservasi alat ini?')) return;
+    setLoading(true);
+    try {
+      const res = await updatePersetujuanAdmin(reservasiId, 'Disetujui');
+      if (!res.success) {
+        alert(res.message || 'Gagal memproses persetujuan.');
       }
-      setIsProcessing(false);
+    } catch (err: any) {
+      alert('Terjadi kesalahan: ' + err.message);
+    } finally {
+      setLoading(false);
     }
   };
 
-  // Fungsi untuk Menghentikan Paksa (Status: Sedang Berjalan)
-  const handleSelesaikanPaksa = async () => {
-    if (confirm('Hentikan instrumen? Logbook tidak akan terisi jika dihentikan paksa oleh Admin. Lanjutkan?')) {
-      setIsProcessing(true);
-      // Memanggil fungsi dari lib/actions/reservasi.ts dengan parameter 'selesai'
-      const result = await updateLiveTracking(reservasiId, 'selesai');
-      
-      if (!result.success) {
-        alert(result.message || 'Gagal menyelesaikan reservasi.');
+  const handleTolakSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!alasan.trim()) {
+      alert('Harap masukkan alasan penolakan.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await updatePersetujuanAdmin(reservasiId, 'Ditolak', alasan);
+      if (res.success) {
+        setShowTolakModal(false);
+        setAlasan('');
+      } else {
+        alert(res.message || 'Gagal menolak reservasi.');
       }
-      setIsProcessing(false);
+    } catch (err: any) {
+      alert('Terjadi kesalahan: ' + err.message);
+    } finally {
+      setLoading(false);
     }
   };
 
-  if (isProcessing) {
-    return <span className="text-[10px] font-bold text-slate-400 animate-pulse uppercase">Memproses...</span>;
-  }
-
-  // Jika Status: Sedang Berjalan -> Munculkan Tombol Hentikan Paksa
   if (statusReservasi === 'Sedang Berjalan') {
     return (
-      <button 
-        onClick={handleSelesaikanPaksa}
-        className="w-full bg-emerald-100 hover:bg-emerald-200 dark:bg-emerald-900/30 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-400 font-bold py-1.5 rounded-lg text-xs transition-colors border border-emerald-200 dark:border-emerald-800/50 mb-2"
-        title="Paksa hentikan status running instrumen ini."
+      <button
+        disabled={loading}
+        onClick={async () => {
+          if (confirm('Selesaikan sesi penggunaan alat ini secara paksa?')) {
+            setLoading(true);
+            await updatePersetujuanAdmin(reservasiId, 'Disetujui');
+            setLoading(false);
+          }
+        }}
+        className="text-[10px] font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-900/20 hover:bg-rose-100 py-1.5 px-3 rounded-lg border border-rose-200 dark:border-rose-900/40 transition-colors"
       >
-        Hentikan Paksa
+        {loading ? 'Memproses...' : '⏹️ Selesai Paksa'}
       </button>
     );
   }
 
-  // Jika Status: Menunggu Persetujuan -> Munculkan Tombol ACC/Tolak
   return (
-    <div className="flex gap-2 w-full mb-2">
-      <button 
-        onClick={() => handleAction('Disetujui')}
-        className="flex-1 bg-green-100 hover:bg-green-200 dark:bg-green-900/30 dark:hover:bg-green-900/50 text-green-700 dark:text-green-400 font-bold py-1.5 rounded-lg text-xs transition-colors border border-green-200 dark:border-green-800/50"
-      >
-        Setujui
-      </button>
-      <button 
-        onClick={() => handleAction('Ditolak')}
-        className="flex-1 bg-red-100 hover:bg-red-200 dark:bg-red-900/30 dark:hover:bg-red-900/50 text-red-700 dark:text-red-400 font-bold py-1.5 rounded-lg text-xs transition-colors border border-red-200 dark:border-red-800/50"
-      >
-        Tolak
-      </button>
-    </div>
+    <>
+      <div className="flex items-center justify-center gap-1.5">
+        <button
+          onClick={handleSetuju}
+          disabled={loading}
+          className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-600 hover:text-white dark:hover:bg-emerald-600 dark:hover:text-white py-1.5 px-2.5 rounded-lg border border-emerald-200 dark:border-emerald-800 shadow-sm transition-all duration-150 hover:shadow-md active:scale-95 disabled:opacity-50"
+        >
+          {loading ? '...' : '✓ Setujui'}
+        </button>
+
+        <button
+          onClick={() => setShowTolakModal(true)}
+          disabled={loading}
+          className="text-[10px] font-bold text-rose-700 dark:text-rose-200 bg-rose-100/80 dark:bg-rose-950/70 hover:bg-rose-600 hover:text-white dark:hover:bg-rose-600 dark:hover:text-white py-1.5 px-2.5 rounded-lg border border-rose-300 dark:border-rose-700/80 shadow-sm transition-all duration-150 hover:shadow-md hover:border-rose-600 active:scale-95 disabled:opacity-50"
+        >
+          ✕ Tolak
+        </button>
+      </div>
+
+      {/* Modal Masukkan Alasan Penolakan */}
+      {showTolakModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-md p-6 text-left animate-in fade-in zoom-in duration-150">
+            <h3 className="text-base font-extrabold text-slate-800 dark:text-slate-100 mb-2">
+              Alasan Penolakan Reservasi
+            </h3>
+            <p className="text-xs text-slate-500 mb-4">
+              Pesan ini akan dikirimkan langsung ke browser/layar periset terkait.
+            </p>
+
+            <form onSubmit={handleTolakSubmit} className="space-y-4">
+              <textarea
+                value={alasan}
+                onChange={(e) => setAlasan(e.target.value)}
+                placeholder="Contoh: Alat sedang dalam jadwal maintenance darurat atau jam bentrok dengan riset prioritas."
+                rows={3}
+                required
+                className="w-full text-xs p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-rose-500"
+              />
+
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowTolakModal(false)}
+                  disabled={loading}
+                  className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 transition-colors"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 text-white hover:bg-rose-700 transition-colors shadow-sm disabled:opacity-50"
+                >
+                  {loading ? 'Mengirim...' : 'Konfirmasi Tolak & Beri Notif'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </>
   );
 }

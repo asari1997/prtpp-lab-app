@@ -17,6 +17,11 @@ export default function DetailReservasiModal({ item }: { item: any }) {
   // Cek apakah user adalah eksternal
   const isEksternal = item.profiles?.tipe_user?.toLowerCase().includes('eksternal') || item.profiles?.tipe_user?.toLowerCase().includes('mahasiswa');
 
+  // Dapatkan Asal Kelris (Internal dari profil user, Eksternal dari Host pendamping)
+  const asalKelris = isEksternal 
+    ? (item.host?.asal_kelris || item.profiles?.asal_kelris || '-') 
+    : (item.profiles?.asal_kelris || '-');
+
   return (
     <>
       <button 
@@ -38,6 +43,19 @@ export default function DetailReservasiModal({ item }: { item: any }) {
               <div className="grid grid-cols-3 gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
                 <span className="text-slate-500 font-bold col-span-1">Periset</span>
                 <span className="text-slate-800 dark:text-slate-200 col-span-2 font-medium">{item.profiles?.nama_lengkap} ({item.profiles?.tipe_user})</span>
+              </div>
+
+              {/* Asal Kelompok Riset (Kelris) */}
+              <div className="grid grid-cols-3 gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+                <span className="text-slate-500 font-bold col-span-1">Kelompok Riset</span>
+                <span className="text-slate-800 dark:text-slate-200 col-span-2 font-medium flex items-center gap-1.5">
+                  <span className="text-blue-600 dark:text-blue-400 font-bold">
+                    {asalKelris}
+                  </span>
+                  {isEksternal && asalKelris !== '-' && (
+                    <span className="text-[10px] text-slate-400 font-normal">(Host Kelris)</span>
+                  )}
+                </span>
               </div>
               
               {/* Menampilkan Host jika Periset Eksternal */}

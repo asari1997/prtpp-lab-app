@@ -37,9 +37,9 @@ export default async function AdminReservasiPage(props: {
       persetujuan_host,
       persetujuan_admin,
       tujuan_riset,
-      profiles!user_id ( nama_lengkap, instansi, tipe_user, poin_disiplin ), 
+      profiles!user_id ( nama_lengkap, instansi, tipe_user, poin_disiplin, asal_kelris ), 
       katalog_alat!inner ( nama_alat, wajib_acc_admin, lokasi ),
-      host:profiles!host_id ( nama_lengkap )
+      host:profiles!host_id ( nama_lengkap, asal_kelris )
     `)
     .order('created_at', { ascending: false });
 
@@ -62,62 +62,39 @@ export default async function AdminReservasiPage(props: {
   const { data: alatData } = await supabase.from('katalog_alat').select('lokasi');
   const uniqueLokasi = Array.from(new Set(alatData?.map(a => a.lokasi).filter(Boolean))).sort();
 
-  // Pengurutan Kustom
+  // Pengurutan Kustom Berdasarkan Prioritas
   const reservasiTersortir = [...reservasi].sort((a, b) => {
-    
-    // =========================================================
-    // TAHAP 1: PENENTUAN KELAS PRIORITAS (Bobot 0-3)
-    // =========================================================
     const getBobot = (item: any) => {
-      
-      // Pastikan status utamanya benar-benar masih aktif menunggu
       if (item.status_reservasi === 'Menunggu Persetujuan') {
-        // Kelompok 1: Perlu ACC Admin (Host sudah ACC atau tidak perlu)
         if (
           (item.persetujuan_host === 'Tidak Perlu' || item.persetujuan_host === 'Disetujui') &&
           item.persetujuan_admin === 'Menunggu'
         ) {
           return 0;
         }
-        
-        // Kelompok 2: Tertahan di Host
         if (item.persetujuan_host === 'Menunggu') {
           return 1;
         }
       }
-      
-      // Kelompok 3: Sedang Berjalan
       if (item.status_reservasi === 'Sedang Berjalan') {
         return 2;
       }
-
-      // Kelompok 4: Status riwayat lainnya (Disetujui, Selesai, Ditolak, Batal)
       return 3;
     };
 
     const bobotA = getBobot(a);
     const bobotB = getBobot(b);
 
-    // =========================================================
-    // TAHAP 2: PENGURUTAN BERDASARKAN KELAS
-    // =========================================================
-    // Karena 0 < 1 < 2 < 3, maka Kelompok 1 otomatis paling atas, 
-    // disusul Kelompok 2, Kel. 3, dan Kel. 4.
     if (bobotA !== bobotB) {
       return bobotA - bobotB; 
     }
 
-    // =========================================================
-    // TAHAP 3: PENGURUTAN TANGGAL DALAM KELAS YANG SAMA
-    // =========================================================
     const waktuA = a.waktu_mulai_rencana ? new Date(a.waktu_mulai_rencana).getTime() : Infinity;
     const waktuB = b.waktu_mulai_rencana ? new Date(b.waktu_mulai_rencana).getTime() : Infinity;
 
     if (bobotA === 0 || bobotA === 1) {
-      // Kelompok 1 & 2: Urutkan dari waktu terdekat (Ascending)
       return waktuA - waktuB;
     } else {
-      // Kelompok 3 & 4: Urutkan dari waktu terjauh/terbaru (Descending)
       return waktuB - waktuA; 
     }
   });
@@ -173,12 +150,9 @@ export default async function AdminReservasiPage(props: {
           <p className="text-slate-500 dark:text-slate-400 transition-colors">Tinjau dan setujui pengajuan alat dari periset secara real-time.</p>
         </div>
 
-        {/* ========================================== */}
-        {/* PANEL FILTER BARU */}
-        {/* ========================================== */}
+        {/* PANEL FILTER */}
         <form method="GET" action="/admin/reservasi" className="flex flex-wrap items-center gap-2 w-full md:w-auto">
           
-          {/* Dropdown Filter Lokasi */}
           <select 
             name="lokasi" 
             defaultValue={filterLokasi} 
@@ -190,7 +164,6 @@ export default async function AdminReservasiPage(props: {
             ))}
           </select>
 
-          {/* Dropdown Filter Status */}
           <select 
             name="status" 
             defaultValue={filterStatus} 
@@ -234,6 +207,10 @@ export default async function AdminReservasiPage(props: {
                 {paginatedData.map((item: any) => {
                   const poinPemohon = item.profiles?.poin_disiplin ?? 100;
                   const isReputasiRendah = poinPemohon < 60;
+                  const isEksternal = item.profiles?.tipe_user?.toLowerCase().includes('eksternal') || item.profiles?.tipe_user?.toLowerCase().includes('mahasiswa');
+                  const kelris = isEksternal 
+                    ? (item.host?.asal_kelris || item.profiles?.asal_kelris) 
+                    : item.profiles?.asal_kelris;
 
                   return (
                     <tr 
@@ -253,10 +230,18 @@ export default async function AdminReservasiPage(props: {
                             </span>
                           )}
                         </p>
-                        <p className="text-[10px] font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/30 px-2 py-0.5 rounded inline-block mt-1 transition-colors">
-                          {item.profiles?.instansi}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                          <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/30 px-2 py-0.5 rounded transition-colors">
+                            {item.profiles?.instansi}
+                          </span>
+                          {kelris && (
+                            <span className="text-[10px] font-bold text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded transition-colors" title={`Kelompok Riset: ${kelris}`}>
+                              🧪 {kelris}
+                            </span>
+                          )}
+                        </div>
                       </td>
+
                       <td className="p-5 font-medium text-slate-700 dark:text-slate-300 transition-colors">
                         {item.katalog_alat?.nama_alat}
                         <p className="text-[10px] text-slate-500 mt-1 uppercase font-bold tracking-wider">{item.katalog_alat?.lokasi}</p>
@@ -297,7 +282,7 @@ export default async function AdminReservasiPage(props: {
                           <span className={`px-3 py-1 rounded-full text-[10px] font-bold border inline-block transition-colors ${
                             item.status_reservasi === 'Menunggu Persetujuan' ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-900/50' : 
                             item.status_reservasi === 'Disetujui' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-900/50' : 
-                            item.status_reservasi === 'Sedang Berjalan' ? 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 border-indigo-200 dark:border-indigo-900/50' :
+                            item.status_reservasi === 'Sedang Berjalan' ? 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 border-indigo-200 dark:border-indigo-900/50' : 
                             item.status_reservasi === 'Selesai' ? 'bg-green-50 dark:bg-green-900/30 text-green-600 dark:text-green-400 border-green-200 dark:border-green-900/50' : 
                             item.status_reservasi === 'Ditolak' ? 'bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 border-red-200 dark:border-red-900/50' : 
                             'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700'
@@ -315,13 +300,11 @@ export default async function AdminReservasiPage(props: {
                           </div>
                         ) : item.status_reservasi === 'Menunggu Persetujuan' ? (
                           <div className="flex flex-col">
-                            {/* Pass status_reservasi ke ActionButtons agar komponen anak tahu kondisinya */}
                             <ActionButtons reservasiId={item.id} statusReservasi={item.status_reservasi} />
                             <DetailReservasiModal item={item} />
                           </div>
                         ) : (
                           <div className="text-center flex flex-col items-center">
-                            {/* Munculkan Tombol Selesai Paksa jika Sedang Berjalan */}
                             {item.status_reservasi === 'Sedang Berjalan' ? (
                               <ActionButtons reservasiId={item.id} statusReservasi={item.status_reservasi} />
                             ) : (

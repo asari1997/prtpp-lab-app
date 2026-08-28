@@ -12,7 +12,7 @@ export default function Navbar() {
   const [isProfileDropdownOpen, setIsProfileDropdownOpen] = useState(false);
   const [user, setUser] = useState<any>(null);
   const [userRole, setUserRole] = useState<string | null>(null);
-  const [pendingAdminCount, setPendingAdminCount] = useState(0); // <-- STATE NOTIFIKASI ADMIN
+  const [pendingAdminCount, setPendingAdminCount] = useState(0);
   
   const [isAuthLoading, setIsAuthLoading] = useState(true); 
   
@@ -45,7 +45,21 @@ export default function Navbar() {
   }, []);
 
   // ==========================================
-  // EFEK 2: PENGECEKAN SESI & HITUNG NOTIFIKASI
+  // EFEK 2: MENCEGAH SCROLL BODY SAAT MENU MOBILE TERBUKA (iOS Safari)
+  // ==========================================
+  useEffect(() => {
+    if (isMobileMenuOpen) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = '';
+    }
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [isMobileMenuOpen]);
+
+  // ==========================================
+  // EFEK 3: PENGECEKAN SESI & HITUNG NOTIFIKASI
   // ==========================================
   useEffect(() => {
     let isMounted = true; 
@@ -65,7 +79,6 @@ export default function Navbar() {
           const role = data?.role || 'user';
           if (isMounted) setUserRole(role);
 
-          // TUGAS TAMBAHAN: Tarik jumlah antrean jika user adalah Admin/Superadmin
           if (role === 'admin' || role === 'superadmin') {
             const [
               { count: alat },
@@ -76,17 +89,44 @@ export default function Navbar() {
               { count: perp },
               { count: bebas }
             ] = await Promise.all([
-              supabase.from('jadwal_reservasi')
-  .select('*', { count: 'exact', head: true })
-  .eq('status_reservasi', 'Menunggu Persetujuan') // <-- Ganti baris ini
-  .eq('persetujuan_admin', 'Menunggu')
-  .in('persetujuan_host', ['Disetujui', 'Tidak Perlu']),
-  supabase.from('pengajuan_inventaris').select('*, katalog_inventaris!inner(kategori_kepemilikan)', { count: 'exact', head: true }).eq('katalog_inventaris.kategori_kepemilikan', 'Fasilitas Lab').eq('persetujuan_pemilik', 'Menunggu').neq('status_pengajuan', 'Batal'),
-              supabase.from('profiles').select('*', { count: 'exact', head: true }).eq('status_akun', 'Menunggu Verifikasi Admin'),
-              supabase.from('laporan_k3').select('*', { count: 'exact', head: true }).or('status_laporan.is.null,status_laporan.eq.Baru,status_laporan.eq.Menunggu Tindakan'),
-              supabase.from('pengajuan_lembur').select('*', { count: 'exact', head: true }).eq('persetujuan_admin', 'Menunggu').in('persetujuan_host', ['Disetujui', 'Tidak Perlu']).neq('status_pengajuan', 'Batal'),
-              supabase.from('pengajuan_perpanjangan').select('*', { count: 'exact', head: true }).eq('persetujuan_admin', 'Menunggu').in('persetujuan_host', ['Disetujui', 'Tidak Perlu']).neq('status_pengajuan', 'Batal'),
-              supabase.from('pengajuan_bebas_lab').select('*', { count: 'exact', head: true }).eq('persetujuan_admin', 'Menunggu').in('persetujuan_host', ['Disetujui', 'Tidak Perlu']).neq('status_pengajuan', 'Batal')
+              supabase
+                .from('jadwal_reservasi')
+                .select('*', { count: 'exact', head: true })
+                .eq('status_reservasi', 'Menunggu Persetujuan')
+                .eq('persetujuan_admin', 'Menunggu')
+                .in('persetujuan_host', ['Disetujui', 'Tidak Perlu']),
+              supabase
+                .from('pengajuan_inventaris')
+                .select('*, katalog_inventaris!inner(kategori_kepemilikan)', { count: 'exact', head: true })
+                .eq('katalog_inventaris.kategori_kepemilikan', 'Fasilitas Lab')
+                .eq('persetujuan_pemilik', 'Menunggu')
+                .neq('status_pengajuan', 'Batal'),
+              supabase
+                .from('profiles')
+                .select('*', { count: 'exact', head: true })
+                .eq('status_akun', 'Menunggu Verifikasi Admin'),
+              supabase
+                .from('laporan_k3')
+                .select('*', { count: 'exact', head: true })
+                .or('status_laporan.is.null,status_laporan.eq.Baru,status_laporan.eq.Menunggu Tindakan'),
+              supabase
+                .from('pengajuan_lembur')
+                .select('*', { count: 'exact', head: true })
+                .eq('persetujuan_admin', 'Menunggu')
+                .in('persetujuan_host', ['Disetujui', 'Tidak Perlu'])
+                .neq('status_pengajuan', 'Batal'),
+              supabase
+                .from('pengajuan_perpanjangan')
+                .select('*', { count: 'exact', head: true })
+                .eq('persetujuan_admin', 'Menunggu')
+                .in('persetujuan_host', ['Disetujui', 'Tidak Perlu'])
+                .neq('status_pengajuan', 'Batal'),
+              supabase
+                .from('pengajuan_bebas_lab')
+                .select('*', { count: 'exact', head: true })
+                .eq('persetujuan_admin', 'Menunggu')
+                .in('persetujuan_host', ['Disetujui', 'Tidak Perlu'])
+                .neq('status_pengajuan', 'Batal')
             ]);
 
             const totalPending = (alat || 0) + (inv || 0) + (usr || 0) + (k3 || 0) + (lembur || 0) + (perp || 0) + (bebas || 0);
@@ -138,7 +178,7 @@ export default function Navbar() {
         <div className="flex justify-between h-16 items-center">
           
           {/* Logo */}
-          <Link href="/" className="flex items-center gap-3">
+          <Link href="/" className="flex items-center gap-3 select-none">
             <img 
               src="/logo-brin.png" 
               alt="Logo BRIN PRTPP" 
@@ -154,19 +194,23 @@ export default function Navbar() {
             </div>
           </Link>
 
-          {/* AREA MOBILE: Theme Toggle & Hamburger */}
+          {/* AREA MOBILE: Theme Toggle & Hamburger (Dioptimasi untuk iOS Lama) */}
           <div className="md:hidden flex items-center gap-2">
             <ThemeToggle />
             
             <button 
-              onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-              className="relative text-gray-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 focus:outline-none p-2 transition-colors"
+              type="button"
+              aria-label="Menu Utama"
+              aria-expanded={isMobileMenuOpen}
+              onClick={() => setIsMobileMenuOpen((prev) => !prev)}
+              className="relative p-2.5 rounded-xl text-gray-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 focus:outline-none cursor-pointer select-none touch-manipulation active:bg-slate-100 dark:active:bg-slate-900 transition-colors"
+              style={{ WebkitTapHighlightColor: 'transparent' }}
             >
               {/* Titik Notifikasi Merah Mobile */}
               {pendingAdminCount > 0 && isAdmin && (
-                <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 bg-red-500 rounded-full border border-white dark:border-slate-950"></span>
+                <span className="absolute top-2 right-2 w-2.5 h-2.5 bg-red-500 rounded-full border border-white dark:border-slate-950 pointer-events-none"></span>
               )}
-              <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-6 h-6 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d={isMobileMenuOpen ? "M6 18L18 6M6 6l12 12" : "M4 6h16M4 12h16M4 18h16"} />
               </svg>
             </button>
@@ -200,10 +244,10 @@ export default function Navbar() {
               ) : user ? (
                 <div className="relative" ref={dropdownRef}>
                   <button 
+                    type="button"
                     onClick={() => setIsProfileDropdownOpen(!isProfileDropdownOpen)}
                     className="relative flex items-center gap-2 bg-slate-50 dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 px-4 py-2 rounded-full text-sm font-bold transition-colors cursor-pointer"
                   >
-                    {/* Titik Notifikasi Merah Akun Saya */}
                     {pendingAdminCount > 0 && isAdmin && (
                       <span className="absolute -top-1 -right-1 w-3 h-3 bg-red-500 rounded-full animate-pulse border-2 border-white dark:border-slate-900"></span>
                     )}
@@ -212,7 +256,9 @@ export default function Navbar() {
                       {user.email?.charAt(0).toUpperCase()}
                     </div>
                     Akun Saya
-                    <svg className={`w-4 h-4 text-slate-500 dark:text-slate-400 transition-transform ${isProfileDropdownOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>
+                    <svg className={`w-4 h-4 text-slate-500 dark:text-slate-400 transition-transform ${isProfileDropdownOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path>
+                    </svg>
                   </button>
 
                   {/* Isi Dropdown Desktop */}
@@ -281,67 +327,103 @@ export default function Navbar() {
         </div>
       </div>
 
-      {/* Dropdown Menu (Mobile) */}
+      {/* ========================================================================= */}
+      {/* MENU DRAWER MOBILE (KOMPATIBEL DENGAN IOS / SAFARI LAMA) */}
+      {/* ========================================================================= */}
       {isMobileMenuOpen && (
-        <div className="md:hidden absolute top-16 left-0 w-full bg-white dark:bg-slate-950 shadow-xl border-b border-gray-100 dark:border-slate-800 flex flex-col p-4 z-40 max-h-[calc(100vh-4rem)] overflow-y-auto transition-colors">
-          <div className="flex flex-col mb-4">
-            {navLinks.map((link) => {
-              const isActive = pathname === link.href;
-              return (
-                <Link 
-                  key={link.name} 
-                  href={link.href}
-                  onClick={() => setIsMobileMenuOpen(false)}
-                  className={`py-3 border-b border-slate-50 dark:border-slate-900 text-sm transition-colors ${
-                    isActive ? 'text-blue-600 dark:text-blue-400 font-bold' : 'text-slate-600 dark:text-slate-400'
-                  }`}
-                >
-                  {link.name}
-                </Link>
-              );
-            })}
-          </div>
-          
-          {isAuthLoading ? (
-             <div className="mt-2 bg-slate-100 dark:bg-slate-800 animate-pulse w-full h-12 rounded-xl"></div>
-          ) : user ? (
-            <div className="bg-slate-50 dark:bg-slate-900 p-4 rounded-2xl border border-slate-100 dark:border-slate-800 flex flex-col gap-2 mt-2 transition-colors">
-              <span className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-2">Menu Akun</span>
-              
-              <Link href="/dashboard" onClick={() => setIsMobileMenuOpen(false)} className="text-sm font-bold text-slate-700 dark:text-slate-200 py-2 hover:text-blue-500 transition-colors">
-                Dasbor Periset
-              </Link>
+        <div className="md:hidden fixed inset-0 top-16 z-40">
+          {/* Backdrop gelap di belakang menu */}
+          <div 
+            onClick={() => setIsMobileMenuOpen(false)}
+            className="fixed inset-0 top-16 bg-slate-950/70 cursor-pointer transition-opacity"
+            style={{ 
+              WebkitBackdropFilter: 'blur(4px)',
+              backdropFilter: 'blur(4px)'
+            }}
+          />
 
-              {isAdmin && (
-                <Link href="/admin" onClick={() => setIsMobileMenuOpen(false)} className="flex justify-between items-center text-sm font-bold text-blue-600 dark:text-blue-400 py-2 hover:text-blue-500 transition-colors">
-                  <span>Dasbor Admin Lab</span>
-                  {pendingAdminCount > 0 && (
-                    <span className="bg-red-500 text-white text-[10px] px-2 py-0.5 rounded-full font-bold">
-                      {pendingAdminCount} Baru
-                    </span>
-                  )}
-                </Link>
-              )}
-
-              {isSuperadmin && (
-                <Link href="/superadmin" onClick={() => setIsMobileMenuOpen(false)} className="text-sm font-bold text-purple-600 dark:text-purple-400 py-2 hover:text-purple-500 transition-colors">
-                  Dasbor Superadmin
-                </Link>
-              )}
-
-              <button 
-                type="button" 
-                onClick={handleLogout} 
-                className="mt-3 bg-white dark:bg-slate-950 border border-red-200 dark:border-red-900/50 text-red-600 dark:text-red-400 text-center px-4 py-2.5 rounded-xl text-sm font-bold shadow-sm hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors w-full cursor-pointer"
-              >
-                Keluar
-              </button>
+          {/* Konten Menu */}
+          <div 
+            className="relative bg-white dark:bg-slate-950 shadow-2xl border-b border-gray-100 dark:border-slate-800 flex flex-col p-5 z-50 max-h-[calc(100vh-4.5rem)] overflow-y-auto transition-colors"
+            style={{ WebkitOverflowScrolling: 'touch' }}
+          >
+            <div className="flex flex-col mb-4">
+              {navLinks.map((link) => {
+                const isActive = pathname === link.href;
+                return (
+                  <Link 
+                    key={link.name} 
+                    href={link.href}
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    className={`py-3 border-b border-slate-50 dark:border-slate-900 text-sm font-semibold transition-colors cursor-pointer select-none touch-manipulation ${
+                      isActive ? 'text-blue-600 dark:text-blue-400 font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                    }`}
+                  >
+                    {link.name}
+                  </Link>
+                );
+              })}
             </div>
-          ) : (
-            <Link href="/login" onClick={() => setIsMobileMenuOpen(false)} className="mt-2 bg-blue-600 hover:bg-blue-700 text-white text-center px-4 py-3 rounded-xl text-sm font-bold shadow-sm transition">
-              Masuk / Daftar
-            </Link>
-          )}
+            
+            {isAuthLoading ? (
+              <div className="mt-2 bg-slate-100 dark:bg-slate-800 animate-pulse w-full h-12 rounded-xl"></div>
+            ) : user ? (
+              <div className="bg-slate-50 dark:bg-slate-900 p-4 rounded-2xl border border-slate-100 dark:border-slate-800 flex flex-col gap-2 mt-2 transition-colors">
+                <span className="text-[11px] font-extrabold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1">
+                  Menu Akun ({user.email})
+                </span>
+                
+                <Link 
+                  href="/dashboard" 
+                  onClick={() => setIsMobileMenuOpen(false)} 
+                  className="text-sm font-bold text-slate-700 dark:text-slate-200 py-2 hover:text-blue-500 transition-colors cursor-pointer select-none touch-manipulation"
+                >
+                  🔬 Dasbor Periset
+                </Link>
+
+                {isAdmin && (
+                  <Link 
+                    href="/admin" 
+                    onClick={() => setIsMobileMenuOpen(false)} 
+                    className="flex justify-between items-center text-sm font-bold text-blue-600 dark:text-blue-400 py-2 hover:text-blue-500 transition-colors cursor-pointer select-none touch-manipulation"
+                  >
+                    <span>🛡️ Dasbor Admin Lab</span>
+                    {pendingAdminCount > 0 && (
+                      <span className="bg-red-500 text-white text-[10px] px-2 py-0.5 rounded-full font-bold">
+                        {pendingAdminCount} Baru
+                      </span>
+                    )}
+                  </Link>
+                )}
+
+                {isSuperadmin && (
+                  <Link 
+                    href="/superadmin" 
+                    onClick={() => setIsMobileMenuOpen(false)} 
+                    className="text-sm font-bold text-purple-600 dark:text-purple-400 py-2 hover:text-purple-500 transition-colors cursor-pointer select-none touch-manipulation"
+                  >
+                    ⚡ Dasbor Superadmin
+                  </Link>
+                )}
+
+                <button 
+                  type="button" 
+                  onClick={handleLogout} 
+                  className="mt-3 bg-white dark:bg-slate-950 border border-red-200 dark:border-red-900/50 text-red-600 dark:text-red-400 text-center px-4 py-2.5 rounded-xl text-sm font-bold shadow-sm hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors w-full cursor-pointer select-none touch-manipulation"
+                >
+                  Keluar
+                </button>
+              </div>
+            ) : (
+              <Link 
+                href="/login" 
+                onClick={() => setIsMobileMenuOpen(false)} 
+                className="mt-2 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-center px-4 py-3 rounded-xl text-sm font-extrabold shadow-sm transition cursor-pointer select-none touch-manipulation"
+              >
+                Masuk / Daftar
+              </Link>
+            )}
+          </div>
         </div>
       )}
     </nav>

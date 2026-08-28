@@ -100,130 +100,155 @@ export default async function DashboardPage() {
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-10 pb-20 transition-colors duration-300 overflow-x-hidden md:overflow-visible">
-      {/* 1. PERBAIKAN: Tambahkan overflow-x-hidden untuk mencegah scroll horizontal di mobile */}      
-      {/* HEADER PROFIL */}
-      <div className={`rounded-3xl p-8 border shadow-sm mb-10 flex flex-col md:flex-row justify-between items-center gap-6 relative transition-colors duration-300 ${isInternal ? 'bg-emerald-900 dark:bg-emerald-950 border-emerald-800 dark:border-emerald-900' : 'bg-blue-900 dark:bg-blue-950 border-blue-800 dark:border-blue-900'}`}>
+  
+  {/* HEADER PROFIL */}
+  <div className={`rounded-3xl p-6 sm:p-8 border shadow-sm mb-10 flex flex-col md:flex-row justify-between items-center gap-6 relative transition-colors duration-300 ${isInternal ? 'bg-emerald-900 dark:bg-emerald-950 border-emerald-800 dark:border-emerald-900' : 'bg-blue-900 dark:bg-blue-950 border-blue-800 dark:border-blue-900'}`}>
+    
+    {/* PANGGIL KOMPONEN EDIT PROFILE DI SINI (Di kanan atas card) */}
+    <EditProfileModal profile={profile} />
+
+    {/* Dekorasi Latar Belakang (z-0 agar di belakang) */}
+    <div className="absolute inset-0 overflow-hidden rounded-3xl pointer-events-none z-0">
+      <div className="absolute top-0 right-0 w-64 h-64 bg-white opacity-5 rounded-full -translate-y-1/2 translate-x-1/3"></div>
+    </div>
+
+    {/* ========================================================================= */}
+    {/* KONTAINER KIRI (Avatar & Info) - UBAH MENJADI z-40 AGAR TOOLTIP DI ATAS TOMBOL */}
+    {/* ========================================================================= */}
+    <div className="flex items-center gap-5 sm:gap-6 z-40 w-full md:w-auto relative mt-2 md:mt-0">
+      
+      {/* AVATAR */}
+      <div className={`w-16 h-16 sm:w-20 sm:h-20 rounded-full flex items-center justify-center text-2xl sm:text-3xl font-extrabold shadow-xl border-4 shrink-0 transition-colors ${isInternal ? 'bg-emerald-100 text-emerald-700 border-emerald-700 dark:border-emerald-800' : 'bg-blue-100 text-blue-700 border-blue-700 dark:border-blue-800'}`}>
+        {profile.nama_lengkap?.charAt(0).toUpperCase()}
+      </div>
+      
+      {/* INFORMASI TEKS */}
+      <div className="text-white flex flex-col justify-center">
         
-        {/* PANGGIL KOMPONEN EDIT PROFILE DI SINI (Di kanan atas card) */}
-        <EditProfileModal profile={profile} />
-
-        {/* Dekorasi Latar Belakang (z-0 agar di belakang) */}
-        <div className="absolute inset-0 overflow-hidden rounded-3xl pointer-events-none z-0">
-          <div className="absolute top-0 right-0 w-64 h-64 bg-white opacity-5 rounded-full -translate-y-1/2 translate-x-1/3"></div>
+        {/* Baris 1: Nama & Label Internal/Eksternal */}
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3 mb-1.5">
+          <h1 className="text-xl sm:text-2xl md:text-3xl font-extrabold tracking-tight leading-none">{profile.nama_lengkap}</h1>
+          <span className={`text-[10px] font-black px-2.5 py-0.5 sm:py-1 rounded-lg uppercase tracking-widest transition-colors ${isInternal ? 'bg-emerald-500 text-emerald-950' : 'bg-blue-500 text-blue-950'}`}>
+            {isInternal ? 'Internal BRIN' : 'Eksternal'}
+          </span>
         </div>
-
-        {/* Kontainer Kiri (Avatar & Info) - Pastikan z-index lebih tinggi dari dekorasi */}
-        <div className="flex items-center gap-6 z-10 w-full md:w-auto relative mt-4 md:mt-0">
-          
-          {/* AVATAR */}
-          <div className={`w-20 h-20 rounded-full flex items-center justify-center text-3xl font-extrabold shadow-xl border-4 shrink-0 transition-colors ${isInternal ? 'bg-emerald-100 text-emerald-700 border-emerald-700 dark:border-emerald-800' : 'bg-blue-100 text-blue-700 border-blue-700 dark:border-blue-800'}`}>
-            {profile.nama_lengkap?.charAt(0).toUpperCase()}
-          </div>
-          
-          {/* INFORMASI TEKS */}
-          <div className="text-white flex flex-col justify-center">
-            
-            {/* Baris 1: Nama & Label Internal/Eksternal */}
-            <div className="flex flex-wrap items-center gap-3 mb-1.5">
-              <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight leading-none">{profile.nama_lengkap}</h1>
-              <span className={`text-[10px] font-black px-2.5 py-1 rounded-lg uppercase tracking-widest transition-colors ${isInternal ? 'bg-emerald-500 text-emerald-950' : 'bg-blue-500 text-blue-950'}`}>
-                {isInternal ? 'Internal BRIN' : 'Eksternal'}
-              </span>
-            </div>
-            
-            {/* Baris 2: NIP & Lencana Reputasi */}
-            <div className="flex flex-wrap items-center gap-4 mt-1">
-              {isInternal ? (
-                <p className="text-emerald-100/80 font-medium text-sm">NIP. {profile.nip || '-'} • {profile.asal_kelris}</p>
-              ) : (
-                <p className="text-blue-100/80 font-medium text-sm">{profile.instansi} • {profile.jenjang_eksternal}</p>
-              )}
-
-              {/* LENCANA REPUTASI DENGAN EFEK HOVER & FOCUS TOOLTIP */}
-              {/* PERBAIKAN: Gunakan tabIndex="0" agar bisa difokuskan (diklik) di mobile */}
-              {/* PERBAIKAN: Tambahkan group-focus-within agar tooltip muncul saat elemen ini difokuskan */}
-              <div 
-                className="relative group flex items-center" 
-                tabIndex={0} 
-                aria-haspopup="true"
-              >
-                
-                {/* Lencana Pemicu */}
-                <div className="flex items-center gap-1.5 bg-slate-900/40 hover:bg-slate-900/60 focus:bg-slate-900/60 px-3 py-1 rounded-lg border border-white/10 backdrop-blur-sm cursor-help transition-all duration-300 outline-none">
-                  <span className="text-sm">⭐</span>
-                  <span className={`text-xs font-bold ${colorPoin}`}>
-                    {poin} / 100 <span className="hidden sm:inline">({statusPoin})</span>
-                  </span>
-                </div>
-
-                {/* Pop-up Tooltip Detail Penilaian */}
-                {/* 3. PERBAIKAN: Posisi untuk Mobile, z-[60] (sangat tinggi) agar di atas tombol, group-focus-within */}
-                <div className="absolute left-1/2 -translate-x-1/2 sm:translate-x-0 sm:left-auto sm:right-0 top-full mt-3 w-[280px] sm:w-[320px] bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 p-5 opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-all duration-300 z-[60] text-left pointer-events-auto origin-top sm:origin-top-right transform scale-95 group-hover:scale-100 group-focus-within:scale-100">
-                  <h4 className="text-sm font-extrabold text-slate-800 dark:text-slate-100 mb-3 border-b border-slate-100 dark:border-slate-800 pb-2 transition-colors">
-                    Sistem Reputasi Kedisiplinan
-                  </h4>
-                  
-                  <div className="space-y-3 text-xs">
-                    <div className="flex gap-3 items-start">
-                      <span className="font-extrabold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/30 px-2 py-0.5 rounded shrink-0">+2 Poin</span>
-                      <p className="text-slate-600 dark:text-slate-400 leading-tight transition-colors">Selesai pakai alat & isi logbook tepat waktu.</p>
-                    </div>
-                    <div className="flex gap-3 items-start">
-                      <span className="font-extrabold text-amber-500 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/30 px-2 py-0.5 rounded shrink-0">-2 Poin</span>
-                      <p className="text-slate-600 dark:text-slate-400 leading-tight transition-colors">Terlewat mengisi logbook (&gt; 1 jam setelah selesai).</p>
-                    </div>
-                    <div className="flex gap-3 items-start">
-                      <span className="font-extrabold text-amber-500 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/30 px-2 py-0.5 rounded shrink-0">-5 Poin</span>
-                      <p className="text-slate-600 dark:text-slate-400 leading-tight transition-colors">Batal reservasi mendadak (&lt; 2 jam sebelum mulai).</p>
-                    </div>
-                    <div className="flex gap-3 items-start">
-                      <span className="font-extrabold text-rose-500 dark:text-rose-400 bg-rose-50 dark:bg-rose-900/30 px-2 py-0.5 rounded shrink-0">-10 Poin</span>
-                      <p className="text-slate-600 dark:text-slate-400 leading-tight transition-colors">Tidak datang (No-show) lebih dari 30 menit.</p>
-                    </div>
-                    <div className="flex gap-3 items-start">
-                      <span className="font-extrabold text-rose-600 dark:text-rose-500 bg-rose-50 dark:bg-rose-900/30 px-2 py-0.5 rounded shrink-0">-20 Poin</span>
-                      <p className="text-slate-600 dark:text-slate-400 leading-tight transition-colors">Meninggalkan instrumen dalam keadaan kotor/rusak.</p>
-                    </div>
-                  </div>
-
-                  <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2 transition-colors">
-                    <p className="text-[11px] leading-tight text-slate-500 dark:text-slate-400 transition-colors">
-                      ⚠️ <strong className="text-slate-700 dark:text-slate-300">Poin &lt; 60:</strong> Kehilangan akses Auto-ACC. Semua reservasi wajib melalui persetujuan manual Admin Lab.
-                    </p>
-                    <p className="text-[11px] leading-tight text-slate-500 dark:text-slate-400 transition-colors">
-                      🚫 <strong className="text-slate-700 dark:text-slate-300">Poin &lt; 30:</strong> Akun dibekukan sementara hingga menghadap Koordinator Lab.
-                    </p>
-                  </div>
-                </div>
-
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Ganti 'z-0' menjadi 'z-30' agar context modal/dropdown berada di lapisan atas */}
-        <div className="flex gap-3 z-30 w-full md:w-auto relative mt-4 md:mt-0">
-          
-          {/* 2. PASANG TOMBOL TOGGLE NOTIFIKASI DI SINI */}
-          <PushNotificationToggle />
-          
-          {isAksesTerkunci ? (
-            <button 
-              disabled 
-              className="flex-1 md:flex-none text-center bg-slate-200 dark:bg-slate-800/50 text-slate-400 dark:text-slate-500 px-6 py-3 rounded-xl text-sm font-bold cursor-not-allowed border border-slate-200 dark:border-slate-800"
-              title="Akun belum diverifikasi atau belum lulus induksi K3."
-            >
-              🔒 Reservasi Alat
-            </button>
+        
+        {/* Baris 2: NIP & Lencana Reputasi */}
+        <div className="flex flex-wrap items-center gap-3 sm:gap-4 mt-1">
+          {isInternal ? (
+            <p className="text-emerald-100/80 font-medium text-xs sm:text-sm">NIP. {profile.nip || '-'} • {profile.asal_kelris}</p>
           ) : (
-            <Link href="/" className="flex-1 md:flex-none text-center bg-slate-800 text-white dark:bg-slate-800 dark:text-slate-100 px-6 py-3 rounded-xl text-sm font-bold hover:bg-slate-700 dark:hover:bg-slate-700 transition-colors shadow-lg border border-slate-700/50">
-              + Reservasi Alat
-            </Link>
+            <p className="text-blue-100/80 font-medium text-xs sm:text-sm">{profile.instansi} • {profile.jenjang_eksternal}</p>
           )}
 
-          {isInternal && <TambahStokProyekMenu />}
+          {/* LENCANA REPUTASI DENGAN EFEK HOVER & FOCUS TOOLTIP */}
+          <div 
+            className="relative group flex items-center" 
+            tabIndex={0} 
+            aria-haspopup="true"
+          >
+            <div className="flex items-center gap-1.5 bg-slate-900/40 hover:bg-slate-900/60 focus:bg-slate-900/60 px-3 py-1 rounded-lg border border-white/10 backdrop-blur-sm cursor-help transition-all duration-300 outline-none">
+              <span className="text-sm">⭐</span>
+              <span className={`text-xs font-extrabold ${colorPoin}`}>
+                {poin} Poin <span className="hidden sm:inline">({statusPoin})</span>
+              </span>
+            </div>
+
+            {/* ========================================================================= */}
+            {/* Pop-up Tooltip Detail Penilaian (Diposisikan di atas semua elemen) */}
+            {/* ========================================================================= */}
+            <div className="absolute left-0 sm:left-auto sm:right-0 top-full mt-2 w-[280px] sm:w-[330px] max-w-[85vw] bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-all duration-200 z-50 text-left pointer-events-auto origin-top-left sm:origin-top-right transform scale-95 group-hover:scale-100 group-focus-within:scale-100">
+              
+              {/* Header Tooltip */}
+              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5 mb-3 transition-colors">
+                <h4 className="text-xs sm:text-sm font-extrabold text-slate-800 dark:text-slate-100">
+                  Sistem Reputasi Disiplin
+                </h4>
+                <span className="text-[9px] sm:text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-200/60 dark:border-emerald-800/50">
+                  Akumulatif
+                </span>
+              </div>
+              
+              {/* Daftar Poin */}
+              <div className="space-y-2 text-xs">
+                <div className="flex gap-2 items-start">
+                  <span className="font-black text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/30 px-1.5 py-0.5 rounded text-[10px] shrink-0">+2 Poin</span>
+                  <p className="text-slate-600 dark:text-slate-400 leading-tight text-[11px]">Selesai pakai alat & isi logbook tepat waktu.</p>
+                </div>
+                <div className="flex gap-2 items-start">
+                  <span className="font-black text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/30 px-1.5 py-0.5 rounded text-[10px] shrink-0">-2 Poin</span>
+                  <p className="text-slate-600 dark:text-slate-400 leading-tight text-[11px]">Terlewat mengisi logbook (&gt; 1 jam setelah sesi berakhir).</p>
+                </div>
+                <div className="flex gap-2 items-start">
+                  <span className="font-black text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/30 px-1.5 py-0.5 rounded text-[10px] shrink-0">-5 Poin</span>
+                  <p className="text-slate-600 dark:text-slate-400 leading-tight text-[11px]">Batal reservasi mendadak (&lt; 2 jam sebelum waktu mulai).</p>
+                </div>
+                <div className="flex gap-2 items-start">
+                  <span className="font-black text-rose-500 dark:text-rose-400 bg-rose-50 dark:bg-rose-900/30 px-1.5 py-0.5 rounded text-[10px] shrink-0">-10 Poin</span>
+                  <p className="text-slate-600 dark:text-slate-400 leading-tight text-[11px]">Tidak hadir / No-show (&gt; 30 menit dari jadwal).</p>
+                </div>
+                <div className="flex gap-2 items-start">
+                  <span className="font-black text-rose-600 dark:text-rose-500 bg-rose-50 dark:bg-rose-900/30 px-1.5 py-0.5 rounded text-[10px] shrink-0">-20 Poin</span>
+                  <p className="text-slate-600 dark:text-slate-400 leading-tight text-[11px]">Meninggalkan alat dalam keadaan kotor atau rusak.</p>
+                </div>
+              </div>
+
+              {/* Catatan Ambang Batas & Akumulasi */}
+              <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-1.5 transition-colors">
+                <p className="text-[10px] leading-tight text-slate-500 dark:text-slate-400">
+                  ⭐ <strong className="text-slate-700 dark:text-slate-300">Poin Bertambah:</strong> Akumulatif melampaui 100 sebagai rekam integritas.
+                </p>
+                <p className="text-[10px] leading-tight text-slate-500 dark:text-slate-400">
+                  ⚠️ <strong className="text-slate-700 dark:text-slate-300">Poin &lt; 60:</strong> Kehilangan hak Auto-ACC (wajib verifikasi Admin).
+                </p>
+                <p className="text-[10px] leading-tight text-slate-500 dark:text-slate-400">
+                  🚫 <strong className="text-slate-700 dark:text-slate-300">Poin &lt; 30:</strong> Akun ditangguhkan sementara.
+                </p>
+              </div>
+            </div>
+
+          </div>
         </div>
       </div>
+    </div>
+
+    {/* ========================================================================= */}
+    {/* KONTAINER TOMBOL KANAN (Layer diatur ke z-10 agar berada di bawah tooltip) */}
+    {/* ========================================================================= */}
+    <div className="grid grid-cols-1 sm:grid-cols-2 md:flex md:items-center gap-2.5 z-10 w-full md:w-auto relative mt-4 md:mt-0">
+      
+      {/* 1. Toggle Notifikasi */}
+      <div className="w-full sm:col-span-2 md:col-span-1 md:w-auto flex justify-center md:justify-start">
+        <PushNotificationToggle />
+      </div>
+
+      {/* 2. Tombol Reservasi Alat */}
+      {isAksesTerkunci ? (
+        <button 
+          disabled 
+          className="w-full md:w-auto text-center bg-slate-200 dark:bg-slate-800/50 text-slate-400 dark:text-slate-500 px-5 py-3 rounded-2xl text-xs font-bold cursor-not-allowed border border-slate-200 dark:border-slate-800"
+          title="Akun belum diverifikasi atau belum lulus induksi K3."
+        >
+          🔒 Reservasi Alat
+        </button>
+      ) : (
+        <Link 
+          href="/" 
+          className="w-full md:w-auto text-center bg-slate-900/80 hover:bg-slate-900 text-white dark:bg-slate-800/90 dark:text-slate-100 dark:hover:bg-slate-700 px-5 py-3 rounded-2xl text-xs font-bold transition-all shadow-md border border-white/10 flex items-center justify-center gap-1.5"
+        >
+          <span>+</span> Reservasi Alat
+        </Link>
+      )}
+
+      {/* 3. Tombol Tambah Stok Bahan */}
+      {isInternal && (
+        <div className="w-full md:w-auto">
+          <TambahStokProyekMenu />
+        </div>
+      )}
+    </div>
+  </div>
+      
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
         

@@ -57,7 +57,6 @@ export default function RootLayout({
         >
           
           <Navbar />
-          <OrnamenHUTRI />
           <main className="min-h-screen">
             {children}
           </main>

@@ -1,11 +1,13 @@
+// next.config.ts
 import type { NextConfig } from "next";
 import withPWAInit from "@ducanh2912/next-pwa";
 
 const withPWA = withPWAInit({
   dest: "public",
-  disable: process.env.NODE_ENV === "development",
+  disable: false, // <-- Ubah ke false agar Service Worker aktif saat pengujian lokal (dev)
   register: true,
   skipWaiting: true,
+  customWorkerSrc: "worker", // Membaca file listener push dari folder worker/index.ts
 });
 
 const nextConfig: NextConfig = {
@@ -15,20 +17,16 @@ const nextConfig: NextConfig = {
   
   turbopack: {},
 
-  // =========================================================================
-  // PERBAIKAN UTAMA: Paksa Semua Kode Server/Proxy Menjadi Satu File Tunggal
-  // =========================================================================
   webpack: (config, { isServer }) => {
     if (isServer) {
       config.optimization = {
         ...config.optimization,
-        runtimeChunk: false, // Menghilangkan webpack-runtime.js
-        splitChunks: false,  // 🔥 BARIS BARU: Menghilangkan pecahan file chunk kecil di server
+        runtimeChunk: false,
+        splitChunks: false,
       };
     }
     return config;
   },
-  // =========================================================================
 };
 
 export default withPWA(nextConfig);

@@ -4,6 +4,7 @@
 import { createClient } from '../supabase/server';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
+import { kirimNotifikasiUser } from '../push';
 
 export async function submitReservasi(formData: FormData) {
   const supabase = await createClient();
@@ -453,4 +454,29 @@ export async function buatReservasiInstan(alatId: string) {
 
   revalidatePath('/dashboard');
   return { success: true };
+}
+
+// Saat Admin / Host menyetujui ajuan
+await kirimNotifikasiUser(
+  reservasi.user_id,
+  'Reservasi Alat Disetujui ✅',
+  `Ajuan instrumen ${namaAlat} telah disetujui. Tombol mulai aktif sesuai jadwal.`,
+  '/dashboard'
+);
+
+// Saat ajuan ditolak
+await kirimNotifikasiUser(
+  reservasi.user_id,
+  'Reservasi Alat Ditolak ❌',
+  `Ajuan instrumen ${namaAlat} belum disetujui: ${alasanTolak}`,
+  '/dashboard'
+);
+
+if (hostId) {
+  await kirimNotifikasiUser(
+    hostId,
+    'Ajuan Reservasi Masuk 📩',
+    `${namaMahasiswa} mengajukan izin penggunaan instrumen ${namaAlat}.`,
+    '/dashboard'
+  );
 }

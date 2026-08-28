@@ -14,6 +14,7 @@ import StokProyekList from './StokProyekList';
 import PanelPermintaanDanArsip from './PanelPermintaanDanArsip';
 import EditProfileModal from './EditProfileModal';
 import TambahStokProyekMenu from './TambahStokProyekMenu';
+import PushNotificationToggle from './PushNotificationToggle';
 
 export const dynamic = 'force-dynamic';
 
@@ -202,6 +203,9 @@ export default async function DashboardPage() {
 
         {/* Ganti 'z-0' menjadi 'z-30' agar context modal/dropdown berada di lapisan atas */}
         <div className="flex gap-3 z-30 w-full md:w-auto relative mt-4 md:mt-0">
+          
+          {/* 2. PASANG TOMBOL TOGGLE NOTIFIKASI DI SINI */}
+          <PushNotificationToggle />
           
           {isAksesTerkunci ? (
             <button 

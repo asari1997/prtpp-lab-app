@@ -178,7 +178,7 @@ export default function Navbar() {
         <div className="flex justify-between h-16 items-center">
           
           {/* Logo */}
-          <Link href="/" className="flex items-center gap-3 select-none">
+          <Link href="/" className="flex items-center gap-3">
             <img 
               src="/logo-brin.png" 
               alt="Logo BRIN PRTPP" 
@@ -194,24 +194,48 @@ export default function Navbar() {
             </div>
           </Link>
 
-          {/* AREA MOBILE: Theme Toggle & Hamburger (Dioptimasi untuk iOS Lama) */}
-          <div className="md:hidden flex items-center gap-2">
+          {/* AREA MOBILE: Theme Toggle & Hamburger */}
+          <div className="md:hidden flex items-center gap-2 relative z-50">
             <ThemeToggle />
             
             <button 
               type="button"
               aria-label="Menu Utama"
               aria-expanded={isMobileMenuOpen}
-              onClick={() => setIsMobileMenuOpen((prev) => !prev)}
-              className="relative p-2.5 rounded-xl text-gray-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 focus:outline-none cursor-pointer select-none touch-manipulation active:bg-slate-100 dark:active:bg-slate-900 transition-colors"
-              style={{ WebkitTapHighlightColor: 'transparent' }}
+              // Tangani onClick dan onTouchEnd sekaligus agar instan merespons di iOS 15
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsMobileMenuOpen((prev) => !prev);
+              }}
+              onTouchEnd={(e) => {
+                e.preventDefault(); // Cegah delay 300ms dan phantom click di iOS 15
+                setIsMobileMenuOpen((prev) => !prev);
+              }}
+              className="relative p-2.5 rounded-xl text-gray-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 focus:outline-none cursor-pointer select-none active:bg-slate-100 dark:active:bg-slate-900 transition-colors"
+              style={{ 
+                WebkitTapHighlightColor: 'transparent',
+                touchAction: 'manipulation'
+              }}
             >
               {/* Titik Notifikasi Merah Mobile */}
               {pendingAdminCount > 0 && isAdmin && (
-                <span className="absolute top-2 right-2 w-2.5 h-2.5 bg-red-500 rounded-full border border-white dark:border-slate-950 pointer-events-none"></span>
+                <span className="absolute top-2 right-2 w-2.5 h-2.5 bg-red-500 rounded-full border border-white dark:border-slate-950 pointer-events-none" />
               )}
-              <svg className="w-6 h-6 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d={isMobileMenuOpen ? "M6 18L18 6M6 6l12 12" : "M4 6h16M4 12h16M4 18h16"} />
+
+              {/* SVG WAJIB DIBERI style pointerEvents: 'none' AGAR TARGET KLIK HANYA KE BUTTON */}
+              <svg 
+                className="w-6 h-6 pointer-events-none" 
+                style={{ pointerEvents: 'none' }}
+                fill="none" 
+                stroke="currentColor" 
+                viewBox="0 0 24 24"
+              >
+                <path 
+                  strokeLinecap="round" 
+                  strokeLinejoin="round" 
+                  strokeWidth="2.5" 
+                  d={isMobileMenuOpen ? "M6 18L18 6M6 6l12 12" : "M4 6h16M4 12h16M4 18h16"} 
+                />
               </svg>
             </button>
           </div>
@@ -327,25 +351,26 @@ export default function Navbar() {
         </div>
       </div>
 
-      {/* ========================================================================= */}
-      {/* MENU DRAWER MOBILE (KOMPATIBEL DENGAN IOS / SAFARI LAMA) */}
-      {/* ========================================================================= */}
+      {/* MENU DRAWER MOBILE */}
       {isMobileMenuOpen && (
-        <div className="md:hidden fixed inset-0 top-16 z-40">
-          {/* Backdrop gelap di belakang menu */}
+        <div className="md:hidden fixed inset-0 top-16 z-[100]">
+          {/* Backdrop dengan warna solid transparan (tanpa blur berlebih agar tidak crash di RAM iPhone lawas) */}
           <div 
             onClick={() => setIsMobileMenuOpen(false)}
-            className="fixed inset-0 top-16 bg-slate-950/70 cursor-pointer transition-opacity"
-            style={{ 
-              WebkitBackdropFilter: 'blur(4px)',
-              backdropFilter: 'blur(4px)'
+            onTouchEnd={(e) => {
+              e.preventDefault();
+              setIsMobileMenuOpen(false);
             }}
+            className="fixed inset-0 top-16 bg-black/60 cursor-pointer"
           />
 
           {/* Konten Menu */}
           <div 
-            className="relative bg-white dark:bg-slate-950 shadow-2xl border-b border-gray-100 dark:border-slate-800 flex flex-col p-5 z-50 max-h-[calc(100vh-4.5rem)] overflow-y-auto transition-colors"
-            style={{ WebkitOverflowScrolling: 'touch' }}
+            className="relative bg-white dark:bg-slate-950 shadow-2xl border-b border-gray-100 dark:border-slate-800 flex flex-col p-5 z-[101] max-h-[calc(100vh-4.5rem)] overflow-y-auto"
+            style={{ 
+              WebkitOverflowScrolling: 'touch',
+              touchAction: 'pan-y'
+            }}
           >
             <div className="flex flex-col mb-4">
               {navLinks.map((link) => {

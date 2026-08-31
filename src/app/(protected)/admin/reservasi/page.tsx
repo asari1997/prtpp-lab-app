@@ -37,9 +37,9 @@ export default async function AdminReservasiPage(props: {
       persetujuan_host,
       persetujuan_admin,
       tujuan_riset,
-      profiles!user_id ( nama_lengkap, instansi, tipe_user, poin_disiplin, asal_kelris ), 
+      profiles!user_id ( nama_lengkap, instansi, tipe_user, poin_disiplin, asal_kelris, no_hp ), 
       katalog_alat!inner ( nama_alat, wajib_acc_admin, lokasi ),
-      host:profiles!host_id ( nama_lengkap, asal_kelris )
+      host:profiles!host_id ( nama_lengkap, asal_kelris, no_hp )
     `)
     .order('created_at', { ascending: false });
 

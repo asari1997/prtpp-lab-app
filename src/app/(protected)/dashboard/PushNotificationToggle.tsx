@@ -82,9 +82,9 @@ export default function PushNotificationToggle() {
       const data = await res.json();
       if (data.success) {
         setIsSubscribed(true);
-        alert('Sukses! Perangkat berhasil didaftarkan ke Supabase.');
+        alert('Sukses! Notifikasi aktif di browser Anda.');
       } else {
-        alert('Gagal simpan ke DB: ' + data.message);
+        alert('Gagal mengaktifkan notifikasi: ' + data.message);
       }
     } catch (err: any) {
       console.error('Error saat subscribe:', err);

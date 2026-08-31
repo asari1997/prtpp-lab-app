@@ -3,7 +3,7 @@
 
 import { createClient } from '../supabase/server';
 import { revalidatePath } from 'next/cache';
-import { kirimNotifikasiUser } from '../push';
+import { kirimNotifikasiAdmin, kirimNotifikasiUser } from '../push';
 
 export async function submitReservasi(formData: FormData) {
   const supabase = await createClient();
@@ -170,7 +170,20 @@ export async function submitReservasi(formData: FormData) {
     }
   }
 
-  // NOTIFIKASI 2: Jika langsung Auto-ACC (Internal tanpa butuh ACC Admin)
+  // NOTIFIKASI 2: Beritahu Admin jika butuh persetujuan Admin langsung (misal: internal non-auto ACC)
+  if (status_akhir === 'Menunggu Persetujuan' && p_admin === 'Menunggu' && p_host !== 'Menunggu') {
+    try {
+      await kirimNotifikasiAdmin(
+        'Ajuan Reservasi Baru 📋',
+        `${profile?.nama_lengkap || 'Periset'} mengajukan peminjaman ${alat?.nama_alat || 'instrumen'} dan memerlukan persetujuan Admin.`,
+        '/admin/reservasi'
+      );
+    } catch (err) {
+      console.error('Gagal kirim notif ke admin:', err);
+    }
+  }
+
+  // NOTIFIKASI 3: Jika langsung Auto-ACC (Internal tanpa butuh ACC Admin)
   if (status_akhir === 'Disetujui') {
     try {
       await kirimNotifikasiUser(
@@ -186,6 +199,7 @@ export async function submitReservasi(formData: FormData) {
   
   revalidatePath('/dashboard');
   revalidatePath('/jadwal');
+  revalidatePath('/admin/reservasi');
   return { success: true };
 }
 

@@ -2,25 +2,23 @@
 'use server';
 
 import { createClient } from '../supabase/server';
-import { createClient as createSupabaseAdmin } from '@supabase/supabase-js'; // Import client khusus admin untuk bypass RLS
+import { createClient as createSupabaseAdmin } from '@supabase/supabase-js';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache'; 
+import { kirimNotifikasiUser, kirimNotifikasiAdmin } from '../push';
 
 export async function loginAction(formData: FormData) {
   const supabase = await createClient();
   const email = formData.get('email') as string;
   const password = formData.get('password') as string;
 
-  // ==========================================
   // 1. CEK KETERSEDIAAN EMAIL DI DATABASE
-  // ==========================================
   const { data: existingUser } = await supabase
     .from('profiles')
-    .select('id') // Kita cukup cek ID-nya saja untuk efisiensi
+    .select('id')
     .eq('email', email)
     .maybeSingle();
 
-  // Jika tidak ditemukan data dengan email tersebut:
   if (!existingUser) {
     return { 
       success: false, 
@@ -28,21 +26,16 @@ export async function loginAction(formData: FormData) {
     };
   }
 
-  // ==========================================
-  // 2. JIKA EMAIL ADA, LANJUTKAN PROSES LOGIN
-  // ==========================================
+  // 2. LANJUTKAN PROSES LOGIN
   const { error } = await supabase.auth.signInWithPassword({
     email,
     password,
   });
 
   if (error) {
-    // Karena kita sudah tahu email-nya benar (lolos tahap 1), 
-    // maka jika ada error di sini, pasti karena kata sandinya yang salah.
     return { success: false, message: 'Kata sandi yang Anda masukkan salah.' };
   }
 
-  // Jika berhasil, arahkan ke halaman dasbor
   redirect('/dashboard');
 }
 
@@ -56,7 +49,7 @@ export async function registerAction(formData: FormData) {
   const no_hp = formData.get('no_hp') as string;
   const tipe_user = formData.get('tipe_user') as 'Internal' | 'Eksternal';
   
-  // Ekstrak data baru & Flag Verifikasi
+  // Ekstrak data & Flag Verifikasi
   const nimNik = formData.get('nim_nik') as string;
   const programStudi = formData.get('program_studi') as string;
   const butuhVerifikasi = formData.get('butuh_verifikasi') === 'true';
@@ -101,10 +94,10 @@ export async function registerAction(formData: FormData) {
     profileData.jenjang_eksternal = formData.get('jenjang') as string;
     profileData.host_id = formData.get('host_id') as string;
     profileData.lulus_k3 = false;
-
-    // MASUKKAN DATA BARU KE PAYLOAD DATABASE
     profileData.nim_nik = nimNik;
     profileData.program_studi = programStudi;
+    profileData.tanggal_mulai_riset = formData.get('tanggal_mulai_riset') as string;
+  profileData.tanggal_selesai_riset = formData.get('tanggal_selesai_riset') as string;
   }
 
   // 5. Masukkan data ke tabel profiles
@@ -114,17 +107,10 @@ export async function registerAction(formData: FormData) {
     return { success: false, message: 'Gagal menyimpan profil: ' + profileError.message };
   }
 
-  // =========================================================================
-  // 6. LOGIKA SINKRONISASI MASTER DATA (HANYA INSTANSI)
-  // =========================================================================
+  // 6. SINKRONISASI MASTER DATA (HANYA INSTANSI)
   try {
-    // Catatan: Sinkronisasi KELOMPOK_RISET dihapus karena Kelris baru
-    // kini harus melalui tinjauan dan persetujuan (input manual) Superadmin.
-
     if (tipe_user === 'Eksternal' && profileData.instansi) {
       const instansiBaru = profileData.instansi.trim();
-      
-      // Cek apakah Instansi sudah ada (case-insensitive)
       const { data: existingInstansi } = await supabase
         .from('master_data')
         .select('id')
@@ -132,13 +118,45 @@ export async function registerAction(formData: FormData) {
         .ilike('nilai', instansiBaru)
         .maybeSingle();
 
-      // Jika belum ada, masukkan diam-diam ke master_data
       if (!existingInstansi && instansiBaru !== '') {
         await supabase.from('master_data').insert([{ kategori: 'INSTANSI', nilai: instansiBaru }]);
       }
     }
   } catch (syncError) {
     console.error("Gagal sinkronisasi master data:", syncError);
+  }
+
+  // =========================================================================
+  // PICU NOTIFIKASI REGISTRASI
+  // =========================================================================
+  try {
+    if (tipe_user === 'Eksternal') {
+      // 1. Notifikasi ke Host Pembimbing
+      if (profileData.host_id) {
+        await kirimNotifikasiUser(
+          profileData.host_id,
+          'Verifikasi Akun Mahasiswa/Tamu 👤',
+          `${nama_lengkap} (${profileData.instansi}) mendaftar dan memilih Anda sebagai Host Pembimbing.`,
+          '/dashboard'
+        );
+      }
+      
+      // 2. Notifikasi tembusan ke Admin
+      await kirimNotifikasiAdmin(
+        'Pendaftar Eksternal Baru 👤',
+        `${nama_lengkap} (${profileData.instansi}) mendaftar (Masa riset: ${profileData.tanggal_mulai_riset} s.d ${profileData.tanggal_selesai_riset}).`,
+        '/admin/users'
+      );
+    } else {
+      // Notifikasi pendaftar Internal ke Admin
+      await kirimNotifikasiAdmin(
+        'Periset Internal Terdaftar 🔬',
+        `${nama_lengkap} (${profileData.asal_kelris || 'Internal BRIN'}) telah bergabung ke portal laboratorium.`,
+        '/admin/users'
+      );
+    }
+  } catch (notifErr) {
+    console.error('Gagal mengirim notifikasi registrasi:', notifErr);
   }
 
   return { success: true, message: 'Pendaftaran berhasil! Silakan masuk.' };
@@ -164,16 +182,14 @@ export async function getResearchers() {
 
 export async function updateStatusAkunBimbingan(targetUserId: string, keputusan: 'Setuju' | 'Tolak') {
   try {
-    // 1. Inisialisasi client user reguler untuk memeriksa siapa yang sedang login
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();
 
     if (!user) return { success: false, message: 'Tidak ada akses.' };
 
-    // 2. Validasi Keamanan
     const { data: targetProfile, error: targetError } = await supabase
       .from('profiles')
-      .select('host_id')
+      .select('nama_lengkap, instansi, host_id')
       .eq('id', targetUserId)
       .single();
 
@@ -184,20 +200,17 @@ export async function updateStatusAkunBimbingan(targetUserId: string, keputusan:
       };
     }
 
-    // 3. Tentukan status rute selanjutnya
     const statusBaru = keputusan === 'Setuju' ? 'Menunggu Verifikasi Admin' : 'Ditolak';
 
-    // 4. Pengecekan Keberadaan Kunci Rahasia
     const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
     if (!serviceRoleKey) {
-      console.error("CRITICAL ERROR: SUPABASE_SERVICE_ROLE_KEY tidak ditemukan di environment variables!");
+      console.error("CRITICAL ERROR: SUPABASE_SERVICE_ROLE_KEY tidak ditemukan!");
       return { 
         success: false, 
         message: 'Terjadi kesalahan konfigurasi server (Kunci Admin hilang). Hubungi Superadmin.' 
       };
     }
 
-    // 5. EKSEKUSI BYPASS RLS MENGGUNAKAN SERVICE ROLE KEY
     const supabaseAdmin = createSupabaseAdmin(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       serviceRoleKey
@@ -212,6 +225,39 @@ export async function updateStatusAkunBimbingan(targetUserId: string, keputusan:
       return { success: false, message: updateError.message };
     }
 
+    // =========================================================================
+    // PICU NOTIFIKASI RESPON HOST KE ADMIN & USER
+    // =========================================================================
+    try {
+      if (keputusan === 'Setuju') {
+        // Notifikasi ke Admin bahwa akun bimbingan siap diverifikasi
+        await kirimNotifikasiAdmin(
+          'Verifikasi Pengguna Eksternal 👤',
+          `Akun ${targetProfile.nama_lengkap} (${targetProfile.instansi}) telah disetujui host dan menunggu verifikasi Admin.`,
+          '/admin/users'
+        );
+
+        // Notifikasi ke User bimbingan
+        await kirimNotifikasiUser(
+          targetUserId,
+          'Host Menyetujui Akun Anda ✅',
+          'Host telah memverifikasi bimbingan. Akun Anda sedang menunggu persetujuan akhir Admin Lab.',
+          '/dashboard'
+        );
+      } else {
+        // Notifikasi penolakan ke User bimbingan
+        await kirimNotifikasiUser(
+          targetUserId,
+          'Verifikasi Akun Ditolak Host ❌',
+          'Host tidak mengonfirmasi status bimbingan. Silakan hubungi pembimbing Anda.',
+          '/dashboard'
+        );
+      }
+    } catch (notifErr) {
+      console.error('Gagal mengirim notifikasi status bimbingan:', notifErr);
+    }
+
+    revalidatePath('/dashboard');
     return { success: true };
 
   } catch (error: any) {
@@ -222,8 +268,6 @@ export async function updateStatusAkunBimbingan(targetUserId: string, keputusan:
 
 export async function submitInduksiK3(userId: string, skor: number) {
   const supabase = await createClient();
-  
-  // 2. SESUAIKAN SKOR MINIMAL DENGAN FRONTEND (80)
   const SKOR_MINIMAL = 80;
 
   if (skor >= SKOR_MINIMAL) {
@@ -234,7 +278,18 @@ export async function submitInduksiK3(userId: string, skor: number) {
 
     if (error) return { success: false, message: error.message };
     
-    // 3. PENTING: BACA ULANG CACHE DASHBOARD
+    // Notifikasi kelulusan induksi K3 ke user
+    try {
+      await kirimNotifikasiUser(
+        userId,
+        'Lulus Induksi K3 Laboratorium 🎓',
+        'Selamat! Anda telah lulus uji pemahaman K3. Akses reservasi instrumen kini terbuka.',
+        '/dashboard'
+      );
+    } catch (notifErr) {
+      console.error('Gagal kirim notif K3:', notifErr);
+    }
+
     revalidatePath('/dashboard');
     revalidatePath('/layanan/induksi');
     

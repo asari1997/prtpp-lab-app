@@ -3,7 +3,9 @@
 
 import { createClient } from '../supabase/server';
 import { revalidatePath } from 'next/cache';
-import nodemailer from 'nodemailer'; 
+import nodemailer from 'nodemailer';
+import { kirimPesanFonnte } from '../fonnte'; 
+import { kirimNotifikasiAdmin, kirimNotifikasiUser } from '../push';
 
 export async function submitLaporK3(formData: FormData) {
   const supabase = await createClient();
@@ -174,52 +176,101 @@ export async function submitLembur(formData: FormData) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
 
-  if (!user) return { success: false, message: 'Sesi habis, silakan login kembali.' };
+  if (!user) {
+    return { success: false, message: 'Sesi habis. Silakan login kembali.' };
+  }
 
-  // 1. Ambil data profil untuk mengecek status internal/eksternal dan host
+  // 1. Ambil Profil Pemohon
   const { data: profile } = await supabase
     .from('profiles')
-    .select('tipe_user, host_id')
+    .select('nama_lengkap, tipe_user, asal_kelris, instansi, host_id, no_hp')
     .eq('id', user.id)
     .single();
 
-  const isEksternal = profile?.tipe_user?.toLowerCase().includes('eksternal') || profile?.tipe_user?.toLowerCase().includes('mahasiswa');
+  const tanggal_lembur = formData.get('tanggal_lembur') as string;
+  const waktu_mulai = formData.get('waktu_mulai') as string;
+  const waktu_selesai = formData.get('waktu_selesai') as string;
+  const tujuan_lembur = formData.get('tujuan_lembur') as string;
 
-  // 2. Tentukan Routing Persetujuan
-  let p_host = 'Tidak Perlu';
-  
-  if (isEksternal) {
-    p_host = 'Menunggu';
-    if (!profile?.host_id) {
-      return { success: false, message: 'Akun Anda belum memiliki Host / Pembimbing. Hubungi Admin.' };
+  if (!tanggal_lembur || !waktu_mulai || !waktu_selesai || !tujuan_lembur) {
+    return { success: false, message: 'Harap lengkapi seluruh formulir pengajuan.' };
+  }
+
+  const isEksternal = profile?.tipe_user?.toLowerCase().includes('eksternal');
+  const persetujuanHost = isEksternal ? 'Menunggu' : 'Tidak Perlu';
+
+  // 2. Simpan ke Tabel Pengajuan Lembur
+  const { data: lemburBaru, error } = await supabase
+    .from('pengajuan_lembur')
+    .insert([{
+      user_id: user.id,
+      tanggal_lembur,
+      waktu_mulai,
+      waktu_selesai,
+      tujuan_lembur,
+      persetujuan_host: persetujuanHost,
+      persetujuan_admin: 'Menunggu',
+      status_pengajuan: 'Menunggu Persetujuan'
+    }])
+    .select()
+    .single();
+
+  if (error) {
+    return { success: false, message: `Gagal mengajukan lembur: ${error.message}` };
+  }
+
+  // 3. Format Tanggal Ramah Pembaca
+  const tglFormatted = new Date(tanggal_lembur).toLocaleDateString('id-ID', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric'
+  });
+
+  // 4. Susun Pesan WA Pengajuan Baru (Untuk Grup Pengelola)
+  const pesanWAPengelola = 
+`📢 *AJUAN BARU: IZIN AKSES LEMBUR LAB*
+Laboratorium PRTPP BRIN Gunungkidul
+
+*Detail Pemohon:*
+👤 *Nama:* ${profile?.nama_lengkap || 'Periset'}
+🏢 *Afiliasi:* ${profile?.asal_kelris || profile?.instansi || 'PRTPP BRIN'} (${profile?.tipe_user || '-'})
+📞 *Kontak:* ${profile?.no_hp || '-'}
+
+*Rencana Lembur:*
+📅 *Hari/Tanggal:* ${tglFormatted}
+⏰ *Waktu:* ${waktu_mulai} - ${waktu_selesai} WIB
+📝 *Kegiatan/Tujuan:*
+"${tujuan_lembur}"
+
+_Menunggu verifikasi dan persetujuan melalui Portal ORPPLabGK._`;
+
+  // 5. Eksekusi Broadcast HANYA ke Grup Pengelola
+  try {
+    const targetGrupPengelola = process.env.FONNTE_GROUP_ID_PENGELOLA;
+    if (targetGrupPengelola) {
+      await kirimPesanFonnte({
+        target: targetGrupPengelola,
+        message: pesanWAPengelola
+      });
     }
+  } catch (fonnteErr) {
+    console.error('Gagal mengirim broadcast pengelola via Fonnte:', fonnteErr);
   }
 
-  // 3. Validasi Waktu
-  const waktuMulai = formData.get('waktu_mulai') as string;
-  const waktuSelesai = formData.get('waktu_selesai') as string;
-
-  if (waktuMulai >= waktuSelesai) {
-    return { success: false, message: 'Waktu selesai harus lebih dari waktu mulai.' };
+  // 6. Push Notifikasi Web ke Admin Dashboard
+  try {
+    await kirimNotifikasiAdmin(
+      'Pengajuan Lembur Masuk ⏰',
+      `${profile?.nama_lengkap || 'Periset'} mengajukan izin lembur untuk ${tglFormatted}.`,
+      '/admin/lembur'
+    );
+  } catch (err) {
+    console.error('Gagal push notif admin:', err);
   }
 
-  // 4. Simpan ke database
-  const { error } = await supabase.from('pengajuan_lembur').insert([{
-    user_id: user.id,
-    host_id: profile?.host_id,
-    tanggal_lembur: formData.get('tanggal_lembur'),
-    waktu_mulai: waktuMulai,
-    waktu_selesai: waktuSelesai,
-    tujuan_lembur: formData.get('tujuan_lembur'),
-    persetujuan_host: p_host,
-    persetujuan_admin: 'Menunggu', // Admin selalu harus tahu siapa yang lembur
-    status_pengajuan: 'Menunggu Persetujuan'
-  }]);
-
-  if (error) return { success: false, message: `Gagal mengajukan lembur: ${error.message}` };
-
-  revalidatePath('/layanan');
   revalidatePath('/dashboard');
+  revalidatePath('/admin/lembur');
   return { success: true };
 }
 
@@ -233,9 +284,13 @@ export async function updateStatusLembur(
 
   if (!user) return { success: false, message: 'Tidak ada akses.' };
 
+  // 1. Ambil data lembur lengkap beserta data profil pemohon
   const { data: lembur } = await supabase
     .from('pengajuan_lembur')
-    .select('*')
+    .select(`
+      *,
+      profiles!user_id ( nama_lengkap, tipe_user, asal_kelris, instansi, no_hp )
+    `)
     .eq('id', lemburId)
     .single();
 
@@ -244,10 +299,9 @@ export async function updateStatusLembur(
   let updatePayload: any = {};
   let statusAkhir = lembur.status_pengajuan;
 
-  // Logika Persetujuan Berdasarkan Peran
+  // 2. Evaluasi Persetujuan Berdasarkan Peran
   if (peran === 'host') {
     updatePayload.persetujuan_host = keputusan;
-    // Jika Host menolak, ajuan langsung gagal dan tidak perlu ke Admin
     if (keputusan === 'Ditolak') {
       statusAkhir = 'Ditolak';
       updatePayload.persetujuan_admin = 'Ditolak';
@@ -258,7 +312,6 @@ export async function updateStatusLembur(
     if (keputusan === 'Ditolak') {
       statusAkhir = 'Ditolak';
     } else {
-      // Jika disetujui Admin, cek apakah Host juga sudah setuju
       if (lembur.persetujuan_host === 'Disetujui' || lembur.persetujuan_host === 'Tidak Perlu') {
         statusAkhir = 'Disetujui';
       }
@@ -267,6 +320,7 @@ export async function updateStatusLembur(
 
   updatePayload.status_pengajuan = statusAkhir;
 
+  // 3. Update Status ke Database
   const { error } = await supabase
     .from('pengajuan_lembur')
     .update(updatePayload)
@@ -274,7 +328,78 @@ export async function updateStatusLembur(
 
   if (error) return { success: false, message: error.message };
 
+  // =========================================================================
+  // 4. BROADCAST KE GRUP PENGAMANAN (HANYA JIKA TELAH DISETUJUI ADMIN)
+  // =========================================================================
+  if (peran === 'admin' && statusAkhir === 'Disetujui') {
+    const tglFormatted = new Date(lembur.tanggal_lembur).toLocaleDateString('id-ID', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric'
+    });
+
+    const pemohon = lembur.profiles;
+
+    const pesanWAPengamanan = 
+`✅ *IZIN AKSES LEMBUR LABORATORIUM (DISETUJUI)*
+Laboratorium PRTPP BRIN Gunungkidul
+
+Diberitahukan kepada Petugas Pengamanan / Satpam bahwa periset di bawah ini telah mendapatkan persetujuan resmi untuk aktivitas lembur lab:
+
+👤 *Nama Periset:* ${pemohon?.nama_lengkap || '-'}
+🏢 *Afiliasi:* ${pemohon?.asal_kelris || pemohon?.instansi || 'PRTPP BRIN'}
+📞 *Kontak:* ${pemohon?.no_hp || '-'}
+
+*Jadwal Izin Akses:*
+📅 *Hari/Tanggal:* ${tglFormatted}
+⏰ *Waktu:* ${lembur.waktu_mulai} - ${lembur.waktu_selesai} WIB
+📝 *Kegiatan:*
+"${lembur.tujuan_lembur}"
+
+_Mohon bantuan petugas pengamanan untuk mencatat buku tamu pos jaga dan melakukan pengawasan berkala sesuai SOP keselamatan fasilitas lab._`;
+
+    try {
+      const targetGrupKeamanan = process.env.FONNTE_GROUP_ID_KEAMANAN;
+      if (targetGrupKeamanan) {
+        await kirimPesanFonnte({
+          target: targetGrupKeamanan,
+          message: pesanWAPengamanan
+        });
+      }
+    } catch (fonnteErr) {
+      console.error('Gagal broadcast ke Grup Keamanan via Fonnte:', fonnteErr);
+    }
+
+    // Notifikasi Push Web ke Periset
+    try {
+      await kirimNotifikasiUser(
+        lembur.user_id,
+        'Pengajuan Lembur Disetujui ✅',
+        `Izin lembur tanggal ${tglFormatted} telah disetujui Admin. Data akses telah diteruskan ke pos pengamanan.`,
+        '/dashboard'
+      );
+    } catch (pushErr) {
+      console.error('Gagal kirim push ke periset:', pushErr);
+    }
+  }
+
+  // Jika Ditolak oleh Admin
+  if (peran === 'admin' && keputusan === 'Ditolak') {
+    try {
+      await kirimNotifikasiUser(
+        lembur.user_id,
+        'Pengajuan Lembur Belum Disetujui ❌',
+        `Izin lembur untuk tanggal ${lembur.tanggal_lembur} tidak disetujui Admin Lab.`,
+        '/dashboard'
+      );
+    } catch (pushErr) {
+      console.error('Gagal kirim push ke periset:', pushErr);
+    }
+  }
+
   revalidatePath('/dashboard');
+  revalidatePath('/admin/lembur');
   revalidatePath('/admin');
   return { success: true };
 }

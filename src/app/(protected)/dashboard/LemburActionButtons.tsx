@@ -13,7 +13,7 @@ export default function LemburActionButtons({ id, peran }: Props) {
   const [isPending, startTransition] = useTransition();
 
   const handleAction = (keputusan: 'Disetujui' | 'Ditolak') => {
-    if (keputusan === 'Ditolak' && !confirm("Tolak permintaan lembur mahasiswa ini?")) return;
+    if (keputusan === 'Ditolak' && !confirm("Tolak permintaan lembur periset ini?")) return;
     
     startTransition(async () => {
       const result = await updateStatusLembur(id, peran, keputusan);

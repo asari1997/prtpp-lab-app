@@ -18,14 +18,15 @@ export default function PushNotificationToggle() {
   const [isSupported, setIsSupported] = useState(false);
   const [isSubscribed, setIsSubscribed] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [testing, setTesting] = useState(false);
 
   useEffect(() => {
     if (typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window) {
       setIsSupported(true);
       navigator.serviceWorker.ready.then((reg) => {
         reg.pushManager.getSubscription().then((sub) => {
-          if (sub) setIsSubscribed(true);
+          if (sub) {
+            setIsSubscribed(true);
+          }
         });
       });
     }
@@ -37,7 +38,7 @@ export default function PushNotificationToggle() {
     try {
       const permission = await Notification.requestPermission();
       if (permission !== 'granted') {
-        alert('Izin notifikasi belum diberikan (Status: ' + permission + ').');
+        alert('Izin notifikasi belum diberikan (Status: ' + permission + '). Silakan izinkan notifikasi di pengaturan browser Anda.');
         setLoading(false);
         return;
       }
@@ -56,13 +57,13 @@ export default function PushNotificationToggle() {
       }
       await navigator.serviceWorker.ready;
 
-      // 2. Refresh subscription lama jika ada
+      // 2. Unsubscribe pendaftaran lama di browser jika ada untuk reset total
       let sub = await reg.pushManager.getSubscription();
       if (sub) {
         await sub.unsubscribe();
       }
 
-      // 3. Buat Subscription Baru
+      // 3. Buat Subscription Baru di Browser
       const convertedKey = urlBase64ToUint8Array(publicKey);
       sub = await reg.pushManager.subscribe({
         userVisibleOnly: true,
@@ -70,9 +71,8 @@ export default function PushNotificationToggle() {
       });
 
       const subJSON = sub.toJSON();
-      console.log('Subscribed JSON:', subJSON);
 
-      // 4. Kirim ke Route API
+      // 4. Kirim dan simpan ulang ke tabel Supabase `push_subscriptions`
       const res = await fetch('/api/push/subscribe', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -82,7 +82,7 @@ export default function PushNotificationToggle() {
       const data = await res.json();
       if (data.success) {
         setIsSubscribed(true);
-        alert('Sukses! Notifikasi aktif di browser Anda.');
+        alert('Sukses! Notifikasi dan token browser Anda berhasil didaftarkan ulang ke database.');
       } else {
         alert('Gagal mengaktifkan notifikasi: ' + data.message);
       }
@@ -94,23 +94,6 @@ export default function PushNotificationToggle() {
     }
   };
 
-  const handleTestNotification = async () => {
-    setTesting(true);
-    try {
-      const res = await fetch('/api/test-push', { method: 'POST' });
-      const data = await res.json();
-      if (data.success) {
-        alert('Notifikasi berhasil ditembakkan dari server!');
-      } else {
-        alert('Gagal: ' + data.message);
-      }
-    } catch (err: any) {
-      alert('Kesalahan jaringan: ' + err.message);
-    } finally {
-      setTesting(false);
-    }
-  };
-
   if (!isSupported) return null;
 
   return (
@@ -118,15 +101,22 @@ export default function PushNotificationToggle() {
       <button
         type="button"
         onClick={handleSubscribe}
-        disabled={loading || isSubscribed}
-        className={`px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm ${
+        disabled={loading}
+        title={isSubscribed ? "Notifikasi aktif. Klik untuk mendaftarkan ulang/sinkronisasi token browser." : "Nyalakan Notifikasi"}
+        className={`px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm cursor-pointer ${
           isSubscribed
-            ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-900/50 cursor-default'
-            : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 cursor-pointer'
-        }`}
+            ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-900/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/60'
+            : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
+        } ${loading ? 'opacity-50 cursor-not-allowed' : ''}`}
       >
         <span>{isSubscribed ? '🔔' : '🔕'}</span>
-        <span>{isSubscribed ? 'Notifikasi Aktif' : loading ? 'Menyimpan...' : 'Nyalakan Notifikasi'}</span>
+        <span>
+          {loading 
+            ? 'Menyimpan...' 
+            : isSubscribed 
+              ? 'Notifikasi Aktif (Klik utk Sinkron Ulang)' 
+              : 'Nyalakan Notifikasi'}
+        </span>
       </button>
     </div>
   );

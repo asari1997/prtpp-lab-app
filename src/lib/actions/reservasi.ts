@@ -99,14 +99,14 @@ export async function submitReservasi(formData: FormData) {
   }
 
   // =========================================================================
-  // VALIDASI ANTI-BENTROK 
+  // VALIDASI ANTI-BENTROK (Hanya blokir jika slot sudah FIX Disetujui/Sedang Berjalan)
   // =========================================================================
   if (!alat?.bisa_digunakan_bersama) {
     const { data: bentrok, error: errBentrok } = await supabase
       .from('jadwal_reservasi')
       .select('id')
       .eq('alat_id', alat_id)
-      .in('status_reservasi', ['Menunggu Persetujuan', 'Disetujui', 'Sedang Berjalan']) 
+      .in('status_reservasi', ['Disetujui', 'Sedang Berjalan']) // <-- HANYA CEK YANG SUDAH FIX
       .lt('waktu_mulai_rencana', dbWaktuSelesai) 
       .gt('waktu_selesai_rencana', dbWaktuMulai) 
       .limit(1);
@@ -116,7 +116,7 @@ export async function submitReservasi(formData: FormData) {
     }
 
     if (bentrok && bentrok.length > 0) {
-      return { success: false, message: 'Jadwal bentrok! Instrumen sudah direservasi pada rentang waktu tersebut oleh periset lain.' };
+      return { success: false, message: 'Jadwal bentrok! Instrumen sudah disetujui untuk periset lain pada rentang waktu tersebut.' };
     }
   }
 
@@ -360,10 +360,10 @@ export async function updatePersetujuanHost(reservasiId: string, keputusan: 'Dis
 
   if (!user) return { success: false, message: 'Tidak ada akses.' };
 
-  // Ambil detail reservasi untuk ruting & notifikasi
+  // 1. Ambil detail reservasi LENGKAP (termasuk rentang waktu) untuk ruting, notifikasi & pengecekan tertimpa
   const { data: reservasi } = await supabase
     .from('jadwal_reservasi')
-    .select('alat_id, user_id, katalog_alat(nama_alat)')
+    .select('alat_id, user_id, waktu_mulai_rencana, waktu_selesai_rencana, katalog_alat(nama_alat)')
     .eq('id', reservasiId)
     .single();
 
@@ -406,6 +406,7 @@ export async function updatePersetujuanHost(reservasiId: string, keputusan: 'Dis
 
   updatePayload.status_reservasi = statusMakro;
 
+  // 2. Eksekusi update status ke database
   const { error } = await supabase
     .from('jadwal_reservasi')
     .update(updatePayload)
@@ -414,7 +415,50 @@ export async function updatePersetujuanHost(reservasiId: string, keputusan: 'Dis
 
   if (error) return { success: false, message: error.message };
 
-  // NOTIFIKASI HASIL ACC HOST KE PERISET
+  // =========================================================================
+  // 3. LOGIKA LANGKAH 3: JIKA STATUS MAKRO LANGSUNG 'DISETUJUI', TOLAK AJUAN BERIRISAN LAINNYA
+  // =========================================================================
+  if (statusMakro === 'Disetujui' && reservasi) {
+    const { data: ajuanTertimpa } = await supabase
+      .from('jadwal_reservasi')
+      .select('id, user_id')
+      .eq('alat_id', reservasi.alat_id)
+      .eq('status_reservasi', 'Menunggu Persetujuan')
+      .neq('id', reservasiId) // Abaikan reservasi yang baru saja disetujui Host
+      .lt('waktu_mulai_rencana', reservasi.waktu_selesai_rencana)
+      .gt('waktu_selesai_rencana', reservasi.waktu_mulai_rencana);
+
+    if (ajuanTertimpa && ajuanTertimpa.length > 0) {
+      const idsTertimpa = ajuanTertimpa.map(a => a.id);
+
+      // Ubah status ajuan yang tertimpa menjadi Ditolak
+      await supabase
+        .from('jadwal_reservasi')
+        .update({
+          status_reservasi: 'Ditolak',
+          persetujuan_admin: 'Ditolak',
+          catatan_admin: 'Gugur otomatis: Slot waktu telah disetujui untuk periset lain.'
+        })
+        .in('id', idsTertimpa);
+
+      // Kirim Push Notification ke masing-masing pemohon yang gugur
+      const namaAlat = reservasi.katalog_alat?.nama_alat || 'alat';
+      for (const a of ajuanTertimpa) {
+        try {
+          await kirimNotifikasiUser(
+            a.user_id,
+            'Pengajuan Reservasi Gugur ⚠️',
+            `Ajuan instrumen ${namaAlat} Anda pada slot tersebut gugur karena slot waktu telah disetujui untuk pemohon lain.`,
+            '/dashboard'
+          );
+        } catch (notifErr) {
+          console.error('Gagal kirim notif gugur:', notifErr);
+        }
+      }
+    }
+  }
+
+  // 4. NOTIFIKASI HASIL ACC HOST KE PERISET PEMOHON
   if (reservasi?.user_id) {
     try {
       const namaAlat = reservasi.katalog_alat?.nama_alat || 'Alat';
@@ -468,10 +512,10 @@ export async function updatePersetujuanAdmin(
     return { success: false, message: 'Hanya Admin/Superadmin yang dapat memproses.' };
   }
 
-  // 1. Ambil data reservasi beserta nama alat & user pemohon
+  // 1. Ambil data reservasi target
   const { data: reservasi, error: errFetch } = await supabase
     .from('jadwal_reservasi')
-    .select('user_id, alat_id, katalog_alat(nama_alat)')
+    .select('user_id, alat_id, waktu_mulai_rencana, waktu_selesai_rencana, katalog_alat(nama_alat)')
     .eq('id', reservasiId)
     .single();
 
@@ -481,7 +525,7 @@ export async function updatePersetujuanAdmin(
 
   const status_reservasi = keputusan === 'Disetujui' ? 'Disetujui' : 'Ditolak';
 
-  // 2. Update Database
+  // 2. Update Database untuk Reservasi Target
   const { error } = await supabase
     .from('jadwal_reservasi')
     .update({
@@ -492,7 +536,48 @@ export async function updatePersetujuanAdmin(
 
   if (error) return { success: false, message: error.message };
 
-  // 3. Kirim Notifikasi Push ke Pemohon
+  // 3. JIKA DISETUJUI ADMIN: OTOMATIS GUGURKAN AJUAN LAIN YANG BERIRISAN & MASIH PENDING
+  if (keputusan === 'Disetujui') {
+    const { data: ajuanTertimpa } = await supabase
+      .from('jadwal_reservasi')
+      .select('id, user_id')
+      .eq('alat_id', reservasi.alat_id)
+      .eq('status_reservasi', 'Menunggu Persetujuan')
+      .neq('id', reservasiId) // Abaikan ID yang baru saja disetujui
+      .lt('waktu_mulai_rencana', reservasi.waktu_selesai_rencana)
+      .gt('waktu_selesai_rencana', reservasi.waktu_mulai_rencana);
+
+    if (ajuanTertimpa && ajuanTertimpa.length > 0) {
+      const idsTertimpa = ajuanTertimpa.map(a => a.id);
+
+      // Ubah status ajuan yang tertimpa menjadi Ditolak
+      await supabase
+        .from('jadwal_reservasi')
+        .update({
+          status_reservasi: 'Ditolak',
+          persetujuan_admin: 'Ditolak',
+          catatan_admin: 'Gugur otomatis: Slot waktu telah disetujui untuk periset lain.'
+        })
+        .in('id', idsTertimpa);
+
+      // Kirim Push Notification ke masing-masing pemohon yang gugur
+      const namaAlat = reservasi.katalog_alat?.nama_alat || 'alat';
+      for (const a of ajuanTertimpa) {
+        try {
+          await kirimNotifikasiUser(
+            a.user_id,
+            'Pengajuan Reservasi Gugur ⚠️',
+            `Ajuan instrumen ${namaAlat} Anda pada slot tersebut gugur karena slot waktu telah disetujui untuk pemohon lain.`,
+            '/dashboard'
+          );
+        } catch (notifErr) {
+          console.error('Gagal kirim notif gugur:', notifErr);
+        }
+      }
+    }
+  }
+
+  // 4. Kirim Notifikasi Push ke Pemohon Utama
   try {
     const namaAlat = reservasi.katalog_alat?.nama_alat || 'Alat Laboratorium';
     if (keputusan === 'Disetujui') {

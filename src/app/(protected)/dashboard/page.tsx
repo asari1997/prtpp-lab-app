@@ -61,7 +61,14 @@ export default async function DashboardPage() {
   const totalTugas = (ajuanAkunBimbingan?.length || 0) + (ajuanBimbinganAlat?.length || 0) + (ajuanInventarisHost?.length || 0) + (ajuanInventarisOwner?.length || 0) + (ajuanLemburHost?.length || 0) + (ajuanPerpanjanganHost?.length || 0) + (ajuanBebasLabHost?.length || 0);
 
   // ================= DATA UMUM & ARSIP (SEMUA USER) =================
-  const { data: allReservasi } = await supabase.from('jadwal_reservasi').select('*, katalog_alat(nama_alat, parameter_logbook)').eq('user_id', user.id);
+  const { data: allReservasi } = await supabase
+  .from('jadwal_reservasi')
+  .select(`
+    *,
+    katalog_alat ( nama_alat, lokasi, parameter_logbook ),
+    host:profiles!host_id ( nama_lengkap, no_hp )
+  `)
+  .eq('user_id', user.id);
   
   const { data: myRequests } = await supabase
     .from('pengajuan_inventaris')
@@ -293,7 +300,13 @@ export default async function DashboardPage() {
                     <div className="flex-1 bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-100 dark:border-slate-700/50 transition-colors"><p className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase mb-1">Mulai</p><p className="text-sm font-medium text-slate-700 dark:text-slate-300">{formatTgl(item.waktu_mulai_rencana)}</p></div>
                     <div className="flex-1 bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-100 dark:border-slate-700/50 transition-colors"><p className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase mb-1">Selesai</p><p className="text-sm font-medium text-slate-700 dark:text-slate-300">{formatTgl(item.waktu_selesai_rencana)}</p></div>
                   </div>
-                  <LiveButtons id={item.id} status={item.status_reservasi} mulaiRencana={item.waktu_mulai_rencana} selesaiRencana={item.waktu_selesai_rencana} reservasiFull={item} />
+                  <LiveButtons 
+                    id={item.id} 
+                    status={item.status_reservasi} 
+                    mulaiRencana={item.waktu_mulai_rencana} 
+                    selesaiRencana={item.waktu_selesai_rencana} 
+                    reservasiFull={item} 
+                  />
                 </div>
               )) : (
                 <div className="text-center py-12 bg-white dark:bg-slate-900 rounded-3xl border border-dashed border-slate-300 dark:border-slate-800 text-slate-400 text-sm transition-colors">Tidak ada jadwal instrumen mendatang.</div>

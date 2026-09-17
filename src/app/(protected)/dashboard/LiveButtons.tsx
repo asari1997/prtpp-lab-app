@@ -5,6 +5,52 @@ import { useTransition, useState, useEffect } from 'react';
 import { updateLiveTracking } from '../../../lib/actions/reservasi';
 import LogbookModal from './LogbookModal';
 
+
+// Mapping Data Koordinator / Admin berdasarkan Kata Kunci Lokasi
+const DATA_KOORDINATOR_LOKASI = [
+  {
+    keywords: ['terpadu', 'lt. 1', 'lt 1', 'lantai 1'],
+    nama: 'Dr. Suratno, S.Si, M.Sc.',
+    whatsapp: '628158793298'
+  },
+  {
+    keywords: ['terpadu', 'lt. 2', 'lt 2', 'lantai 2'],
+    nama: 'drh. Ade Erma Suryani, M.Sc.',
+    whatsapp: '6281330559398'
+  },
+  {
+    keywords: ['gmp', 'lt. 1', 'lt 1', 'lantai 1'],
+    nama: 'Dr. Rina Wahyuningsih',
+    whatsapp: '6283154819123'
+  },
+  {
+    keywords: ['gmp', 'lt. 2', 'lt 2', 'lantai 2'],
+    nama: 'Dr. Teguh Wahyono, M.Si.',
+    whatsapp: '6287809268855'
+  },
+  {
+    keywords: ['in vivo', 'invivo', 'lt. 1', 'lt 1', 'lantai 1'],
+    nama: 'Mirwan Ardiansyah Karim, ST, MT',
+    whatsapp: '628159294900'
+  },
+  {
+    keywords: ['in vivo', 'invivo', 'lt. 2', 'lt 2', 'lantai 2'],
+    nama: 'Abdul Wafi, M.Si, Ph.D',
+    whatsapp: '6281333046519'
+  },
+  {
+    keywords: ['mikrobiologi', 'lt. 3', 'lt 3', 'lantai 3'],
+    nama: 'Dr. Lusty Istiqomah, M. Biotech.',
+    whatsapp: '6281314545209'
+  }
+];
+
+// FALLBACK ADMIN JIKA LOKASI TIDAK SPESIFIK: Koordinator Utama / Admin Umum
+const DEFAULT_ADMIN_FALLBACK = {
+  nama: 'Admin Lab PRTPP',
+  whatsapp: '628158793298' // Nomor default admin utama
+};
+
 interface LiveButtonsProps {
   id: string;
   status: string;
@@ -40,42 +86,111 @@ export default function LiveButtons({ id, status, mulaiRencana, selesaiRencana, 
   const isAllowedToStart = currentTime.getTime() >= (startTime.getTime() - toleranceMinutes * 60000);
   const isPastSchedule = currentTime.getTime() > endTime.getTime();
 
+  // Helper Pembersih & Format Nomor WhatsApp (62xxxx)
+  const formatWANumber = (noHp: string | undefined | null) => {
+    if (!noHp) return null;
+    let cleaned = noHp.replace(/\D/g, '');
+    if (cleaned.startsWith('0')) {
+      cleaned = '62' + cleaned.substring(1);
+    } else if (cleaned.startsWith('8')) {
+      cleaned = '62' + cleaned;
+    }
+    return cleaned;
+  };
+
+  // Helper pencarian fleksibel Admin berdasarkan lokasi alat
+  const getAdminByLokasi = (lokasiAlat: string | undefined | null) => {
+    if (!lokasiAlat) return DEFAULT_ADMIN_FALLBACK;
+
+    const lokasiLower = lokasiAlat.toLowerCase();
+
+    // 1. Cari berdasarkan kombinasi kata kunci gedung dan lantai
+    const match = DATA_KOORDINATOR_LOKASI.find(item => {
+      // Cek apakah lokasi mengandung kata nama gedung
+      const hasGedung = item.keywords.some(kw => 
+        (kw.includes('terpadu') || kw.includes('gmp') || kw.includes('vivo') || kw.includes('mikro')) && lokasiLower.includes(kw)
+      );
+      
+      // Cek apakah lokasi mengandung indikator lantai
+      const hasLantai = item.keywords.some(kw => 
+        (kw.includes('lt') || kw.includes('lantai')) && lokasiLower.includes(kw)
+      );
+
+      return hasGedung && hasLantai;
+    });
+
+    if (match) {
+      return { nama: match.nama, whatsapp: match.whatsapp };
+    }
+
+    // 2. Jika tidak cocok spesifik lantai, cari berdasarkan nama gedung saja
+    const matchGedungOnly = DATA_KOORDINATOR_LOKASI.find(item => 
+      item.keywords.some(kw => lokasiLower.includes(kw))
+    );
+
+    if (matchGedungOnly) {
+      return { nama: matchGedungOnly.nama, whatsapp: matchGedungOnly.whatsapp };
+    }
+
+    // 3. Fallback jika string lokasi umum / belum terdaftar
+    return DEFAULT_ADMIN_FALLBACK;
+  };
+
   // =========================================================================
-  // FUNGSI HELPER: Membaca status secara Universal berdasarkan Hierarki
-  // Tanpa bergantung pada relasi tabel 'profiles'
+  // FUNGSI HELPER: Membaca status secara Universal & Menampilkan Tombol WA
   // =========================================================================
   const renderStatusPemantauan = () => {
     let bgColor = 'bg-slate-50 dark:bg-slate-800/40';
     let textColor = 'text-slate-500 dark:text-slate-400';
     let borderColor = 'border-slate-200 dark:border-slate-700';
     let icon = '⏳';
-    let labelStatus = status; // Fallback
+    let labelStatus = status; 
     let pesanTambahan = 'Sedang diproses oleh sistem.';
 
-    if (status === 'Menunggu Persetujuan') {
-      
-      const statusHost = reservasiFull?.persetujuan_host; // 'Menunggu', 'Disetujui', 'Tidak Perlu', dll
-      const statusAdmin = reservasiFull?.persetujuan_admin; // 'Menunggu', 'Disetujui', 'Tidak Perlu', dll
+    let targetWA: { nama: string; noHp: string; peran: 'Host' | 'Admin' } | null = null;
 
-      // LOGIKA HIERARKI BERURUTAN (Sangat Akurat)
+    const namaAlat = reservasiFull?.katalog_alat?.nama_alat || 'Alat Laboratorium';
+    const lokasiAlat = reservasiFull?.katalog_alat?.lokasi;
+
+    if (status === 'Menunggu Persetujuan') {
+      const statusHost = reservasiFull?.persetujuan_host; 
+      const statusAdmin = reservasiFull?.persetujuan_admin; 
+
       if (statusHost === 'Menunggu') {
-        // TAHAP 1: Jika Host masih 'Menunggu', berarti bottleneck ada di Host
+        // TAHAP 1: Menunggu ACC Host Pembimbing
         labelStatus = 'Menunggu ACC Host';
         bgColor = 'bg-amber-50 dark:bg-amber-900/20';
         textColor = 'text-amber-600 dark:text-amber-400';
         borderColor = 'border-amber-200 dark:border-amber-900/50';
         pesanTambahan = 'Silakan hubungi Host Peneliti Anda untuk konfirmasi awal.';
+
+        const waHostFormatted = formatWANumber(reservasiFull?.host?.no_hp);
+        if (waHostFormatted) {
+          targetWA = {
+            nama: reservasiFull?.host?.nama_lengkap || 'Host Pembimbing',
+            noHp: waHostFormatted,
+            peran: 'Host'
+          };
+        }
       } 
       else if (statusAdmin === 'Menunggu') {
-        // TAHAP 2: Host sudah lolos (atau 'Tidak Perlu'), tapi Admin masih 'Menunggu'
-        labelStatus = 'Menunggu ACC Admin';
+        // TAHAP 2: Menunggu ACC Admin Lab (Sesuai Lokasi Alat)
+        labelStatus = 'Menunggu ACC Admin Lab';
         bgColor = 'bg-blue-50 dark:bg-blue-900/20';
         textColor = 'text-blue-600 dark:text-blue-400';
         borderColor = 'border-blue-200 dark:border-blue-900/50';
-        pesanTambahan = 'Sedang diverifikasi final oleh pengelola laboratorium.';
+        pesanTambahan = `Sedang diverifikasi oleh pengelola ${lokasiAlat || 'laboratorium'}.`;
+
+        const adminLokasi = getAdminByLokasi(lokasiAlat);
+        if (adminLokasi) {
+          targetWA = {
+            nama: adminLokasi.nama,
+            noHp: adminLokasi.whatsapp,
+            peran: 'Admin'
+          };
+        }
       } 
       else {
-        // TAHAP 3: Keduanya tidak 'Menunggu' (Harusnya status sudah 'Disetujui')
         labelStatus = 'Memproses Otomatisasi';
         pesanTambahan = 'Sistem sedang memperbarui status akhir...';
       }
@@ -88,16 +203,40 @@ export default function LiveButtons({ id, status, mulaiRencana, selesaiRencana, 
       pesanTambahan = 'Ajuan tidak dapat dilanjutkan.';
     }
 
+    // Pesan template WA
+    const pesanWA = encodeURIComponent(
+      `Halo Bpk/Ibu ${targetWA?.nama || ''}, izin mengonfirmasi pengajuan reservasi instrumen *${namaAlat}* di ${lokasiAlat || 'Lab PRTPP BRIN'} yang saat ini berketerangan *${labelStatus}*...`
+    );
+
     return (
       <div className={`mt-3 border ${borderColor} ${bgColor} p-3 rounded-xl transition-colors duration-300`}>
-        <div className="flex items-center gap-2 mb-1">
-          <span className="text-sm">{icon}</span>
-          <span className={`text-xs font-bold uppercase tracking-wider ${textColor}`}>
-            {labelStatus}
-          </span>
+        <div className="flex items-center justify-between mb-1">
+          <div className="flex items-center gap-2">
+            <span className="text-sm">{icon}</span>
+            <span className={`text-xs font-bold uppercase tracking-wider ${textColor}`}>
+              {labelStatus}
+            </span>
+          </div>
+
+          {/* TOMBOL WA LANGSUNG KE HOST / ADMIN LOKASI */}
+          {targetWA && (
+            <a
+              href={`https://wa.me/${targetWA.noHp}?text=${pesanWA}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-extrabold px-2.5 py-1 rounded-lg shadow-xs transition-transform active:scale-95 shrink-0"
+              title={`Hubungi ${targetWA.peran}: ${targetWA.nama}`}
+            >
+              <svg className="w-3 h-3 fill-current" viewBox="0 0 24 24">
+                <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z"/>
+              </svg>
+              <span>Hubungi {targetWA.peran}</span>
+            </a>
+          )}
         </div>
+
         {pesanTambahan && (
-          <p className={`text-[10px] pl-6 ${textColor} opacity-80 leading-tight`}>
+          <p className={`text-[10px] ${textColor} opacity-80 leading-tight mt-1`}>
             {pesanTambahan}
           </p>
         )}

@@ -8,17 +8,17 @@ import MasterDataPanel from './MasterDataPanel';
 import DatabaseExportPanel from './DatabaseExportPanel';
 import UserAccessControls from './UserAccessControls';
 import TombolAturKuota from './TombolAturKuota';
+import UserDetailModal from '../admin/users/UserDetailModal';
 
 export const dynamic = 'force-dynamic';
-
-export const metadata = { title: 'Pusat Kendali Superadmin - ORPPLabGK' };
+export const metadata = { title: 'Pusat Kendali Superadmin - PRTPP' };
 
 export default async function SuperadminPage(props: {
   searchParams: Promise<{ [key: string]: string | undefined }>
 }) {
   const supabase = await createClient();
 
-  // 1. Proteksi Halaman
+  // 1. Proteksi Halaman Superadmin
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect('/login');
 
@@ -31,7 +31,7 @@ export default async function SuperadminPage(props: {
   const currentPage = Number(searchParams?.page) || 1;
   const ITEMS_PER_PAGE = 10;
 
-  // 2. Query Data Lengkap
+  // 2. Fetch Data Lengkap Secara Paralel
   const [
     { data: setting },
     { data: pengumuman },
@@ -57,14 +57,24 @@ export default async function SuperadminPage(props: {
   const alatList = allAlat ?? [];
   const kuotaMap = new Map((allKuota || []).map(k => [k.nama_kelris, k]));
 
+  // Mapping Nama Host untuk Tampilan Profil
+  const hostMap: Record<string, string> = {};
+  usersList.forEach(u => {
+    if (u.id) hostMap[u.id] = u.nama_lengkap;
+  });
+
+  const enrichedUsersList = usersList.map(u => ({
+    ...u,
+    nama_host: u.host_id ? hostMap[u.host_id] : null
+  }));
+
   // =========================================================================
-  // LOGIKA ANALITIK DATA KOMPREHENSIF
+  // LOGIKA ADVANCED ANALYTICS & STATISTIK PERISET EKSTERNAL
   // =========================================================================
   const totalInternal = usersList.filter(u => u.tipe_user?.toLowerCase().includes('internal')).length;
   const totalExternal = usersList.filter(u => u.tipe_user?.toLowerCase().includes('eksternal') || u.tipe_user?.toLowerCase().includes('mahasiswa')).length;
   const pendingUsers = usersList.filter(u => u.status_akun?.includes('Menunggu')).length;
 
-  // Helper konversi ke milidetik yang aman
   const parseToMs = (timeStr?: string | null) => {
     if (!timeStr) return null;
     const d = new Date(timeStr);
@@ -74,36 +84,49 @@ export default async function SuperadminPage(props: {
   const nowMs = Date.now();
   const tigaPuluhHariLaluMs = nowMs - (30 * 24 * 60 * 60 * 1000);
 
-  // 1. Durasi Total Penggunaan Alat (Jam) - Berbasis Waktu Aktual (30 Hari Terakhir)
   let totalDurasiJam = 0;
   let totalSelesai = 0;
 
   reservasiList.forEach(r => {
     if (r.status_reservasi === 'Selesai') {
       totalSelesai += 1;
-
-      // Prioritas 1: Waktu Aktual, Fallback: Waktu Rencana
       const startMs = parseToMs(r.waktu_mulai_aktual) || parseToMs(r.waktu_mulai_rencana);
       const endMs = parseToMs(r.waktu_selesai_aktual) || parseToMs(r.waktu_selesai_rencana);
 
-      // Hanya hitung jika berada dalam rentang 30 hari terakhir dan durasi valid
       if (startMs && endMs && endMs > startMs && startMs >= tigaPuluhHariLaluMs) {
         totalDurasiJam += (endMs - startMs) / (1000 * 60 * 60);
       }
     }
   });
 
-  const completionRate = reservasiList.length > 0 
-    ? Math.round((totalSelesai / reservasiList.filter(r => !['Batal', 'Ditolak'].includes(r.status_reservasi)).length || 1) * 100) 
-    : 0;
+  const validReservasi = reservasiList.filter(r => !['Batal', 'Ditolak'].includes(r.status_reservasi));
+  const completionRate = validReservasi.length > 0 ? Math.round((totalSelesai / validReservasi.length) * 100) : 0;
 
-  // 2. Distribusi Kelris & Bimbingan
+  // Analytics Periset Eksternal
+  const eksternalJenjangMap: Record<string, number> = {};
+  const eksternalInstansiMap: Record<string, number> = {};
+
+  usersList.forEach(u => {
+    const isEksternal = u.tipe_user?.toLowerCase().includes('eksternal') || u.tipe_user?.toLowerCase().includes('mahasiswa');
+    if (isEksternal) {
+      const jenjang = u.jenjang_eksternal || 'Lainnya';
+      eksternalJenjangMap[jenjang] = (eksternalJenjangMap[jenjang] || 0) + 1;
+
+      if (u.instansi) {
+        eksternalInstansiMap[u.instansi] = (eksternalInstansiMap[u.instansi] || 0) + 1;
+      }
+    }
+  });
+
+  const sortedInstansiEksternal = Object.entries(eksternalInstansiMap).sort((a, b) => b[1] - a[1]).slice(0, 5);
+
+  // Distribusi Kelris & Mentee
   type MenteeDetail = { id: string; nama: string; jenjang: string; instansi: string };
   type HostDetail = { id: string; nama: string; mentees: MenteeDetail[] };
   type KelrisStats = { internal: number; eksternalTotal: number; hosts: Record<string, HostDetail> };
   const distribusiKelris: Record<string, KelrisStats> = {};
 
-  const activeUsersList = usersList.filter(u => u.status_akun === 'Aktif');
+  const activeUsersList = enrichedUsersList.filter(u => u.status_akun === 'Aktif');
 
   activeUsersList.forEach(u => {
     if (u.tipe_user?.toLowerCase().includes('internal')) {
@@ -151,7 +174,7 @@ export default async function SuperadminPage(props: {
     return (b[1].internal + b[1].eksternalTotal) - (a[1].internal + a[1].eksternalTotal);
   });
 
-  // 3. Top Instrumen
+  // Top Instrumen
   const toolUsageCount = reservasiList.reduce((acc, curr) => {
     if (curr.status_reservasi === 'Ditolak' || curr.status_reservasi === 'Batal') return acc;
     const alatName = curr.katalog_alat?.nama_alat || 'Alat Telah Dihapus';
@@ -162,7 +185,7 @@ export default async function SuperadminPage(props: {
   const topTools = Object.entries(toolUsageCount).sort((a, b) => b[1] - a[1]).slice(0, 5);
   const maxToolUsage = Math.max(...topTools.map(t => t[1]), 1);
 
-  // 4. Tren Bulanan
+  // Tren Bulanan
   const currentYear = new Date().getFullYear();
   const monthlyTrend = new Array(12).fill(0);
   const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Ags', 'Sep', 'Okt', 'Nov', 'Des'];
@@ -176,20 +199,13 @@ export default async function SuperadminPage(props: {
   });
   const maxMonthly = Math.max(...monthlyTrend, 1);
 
-  // 5. Sebaran Instansi Eksternal Terbanyak
-  const instansiMap: Record<string, number> = {};
-  usersList.forEach(u => {
-    if ((u.tipe_user === 'Eksternal' || u.tipe_user?.includes('Mahasiswa')) && u.instansi) {
-      instansiMap[u.instansi] = (instansiMap[u.instansi] || 0) + 1;
-    }
-  });
-  const topInstansi = Object.entries(instansiMap).sort((a, b) => b[1] - a[1]).slice(0, 4);
-
-  // ================= FILTER & PAGINASI DIREKTORI =================
-  const filteredUsers = usersList.filter(u => 
+  // Filter Direktori Pengguna
+  const filteredUsers = enrichedUsersList.filter(u => 
     u.nama_lengkap?.toLowerCase().includes(q) || 
-    u.email?.toLowerCase().includes(q)
+    u.email?.toLowerCase().includes(q) ||
+    u.instansi?.toLowerCase().includes(q)
   );
+
   const totalUsersCount = filteredUsers.length;
   const totalPages = Math.ceil(totalUsersCount / ITEMS_PER_PAGE) || 1;
   const offset = (currentPage - 1) * ITEMS_PER_PAGE;
@@ -205,25 +221,38 @@ export default async function SuperadminPage(props: {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-10 space-y-8 pb-20 transition-colors duration-300">
+    <div className="max-w-7xl mx-auto px-4 py-8 space-y-8 pb-20 transition-colors duration-300">
       
-      {/* HEADER UTAMA */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4 border-b border-slate-200 dark:border-slate-800 pb-6">
+      {/* HEADER UTAMA HASIL REFACTORING UI/UX */}
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-5 border-b border-slate-200 dark:border-slate-800 pb-6">
         <div>
-          <h1 className="text-3xl font-extrabold text-slate-800 dark:text-slate-100 tracking-tight">Pusat Kendali Superadmin</h1>
-          <p className="text-slate-500 dark:text-slate-400 mt-1 text-sm">
-            Tata kelola hak akses, monitoring analitik utilisasi lab, dan manajemen konfigurasi sistem.
+          <span className="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400 border border-rose-200 dark:border-rose-900/50 mb-2 inline-block">
+            Sistem Kendali Utama
+          </span>
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-800 dark:text-slate-100 tracking-tight">
+            Pusat Kendali Superadmin
+          </h1>
+          <p className="text-slate-500 dark:text-slate-400 mt-1 text-xs sm:text-sm">
+            Manajemen verifikasi akun, analitik utilisasi lab, alokasi kuota kelris, dan konfigurasi sistem.
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <Link href="/dashboard" className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
-            Ke Dasbor Periset &rarr;
-          </Link>
+        
+        {/* ACTION BUTTONS (DESAIN MOBILE/PC RESPONSIVE) */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full lg:w-auto">
           <Link 
             href="/superadmin/analitik" 
-            className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl text-xs font-bold shadow-md transition flex items-center gap-2"
+            className="bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 text-white px-4 py-2.5 rounded-xl text-xs font-bold shadow-sm hover:shadow transition flex items-center justify-center gap-2"
           >
-            <span>📈</span> Buka Analitik Mendalam &rarr;
+            <span>📊</span>
+            <span>Analitik Mendalam</span>
+            <span>&rarr;</span>
+          </Link>
+
+          <Link 
+            href="/admin" 
+            className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2"
+          >
+            <span>⚙️</span> Portal Admin
           </Link>
         </div>
       </div>
@@ -231,9 +260,9 @@ export default async function SuperadminPage(props: {
       {/* NAVIGASI TAB MENU */}
       <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 overflow-x-auto no-scrollbar pb-1">
         {[
-          { key: 'analitik', label: '📊 Analitik & Utilisasi', count: null },
-          { key: 'kelris', label: '👥 Kelris & Kuota', count: sortedDistribusi.length },
-          { key: 'users', label: '🛡️ Manajemen Pengguna', count: usersList.length },
+          { key: 'analitik', label: '📈 Analitik & Eksternal', count: null },
+          { key: 'kelris', label: '👥 Kelris & Kuota Bimbingan', count: sortedDistribusi.length },
+          { key: 'users', label: '🛡️ Manajemen Hak Akses', count: pendingUsers > 0 ? `${pendingUsers} Pending` : usersList.length },
           { key: 'settings', label: '⚙️ Konfigurasi Sistem', count: null }
         ].map(tab => (
           <Link
@@ -247,8 +276,12 @@ export default async function SuperadminPage(props: {
           >
             <span>{tab.label}</span>
             {tab.count !== null && (
-              <span className={`px-1.5 py-0.5 rounded-md text-[10px] ${
-                activeTab === tab.key ? 'bg-blue-700 text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+              <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                activeTab === tab.key 
+                  ? 'bg-blue-700 text-white' 
+                  : tab.count.toString().includes('Pending')
+                  ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300'
+                  : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
               }`}>
                 {tab.count}
               </span>
@@ -258,36 +291,61 @@ export default async function SuperadminPage(props: {
       </div>
 
       {/* ========================================================================= */}
-      {/* TAB 1: ANALITIK & UTILISASI LAB */}
+      {/* TAB 1: ANALITIK UTISILASI LAB & ANALISIS PERISET EKSTERNAL */}
       {/* ========================================================================= */}
       {activeTab === 'analitik' && (
         <div className="space-y-8 animate-in fade-in duration-200">
           
-          {/* KPI CARDS RINGKASAN */}
+          {/* BANNER SHORTCUT KE HALAMAN ANALITIK DETAIL */}
+          <div className="bg-gradient-to-r from-blue-600 to-indigo-600 dark:from-blue-900 dark:to-indigo-950 p-6 rounded-3xl text-white shadow-md flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+            <div>
+              <span className="text-[10px] font-black uppercase tracking-wider bg-white/20 px-2.5 py-1 rounded-md mb-2 inline-block">
+                Laporan & Forecasting
+              </span>
+              <h3 className="text-lg font-extrabold">Eksplorasi Analitik Mendalam & Grafik Interaktif</h3>
+              <p className="text-xs text-blue-100 mt-1 max-w-xl">
+                Akses metrik utilisasi instrumen, matriks keterikatan periset eksternal, dan statistik jam penggunaan laboratorium secara mendetail.
+              </p>
+            </div>
+            <Link
+              href="/superadmin/analitik"
+              className="bg-white text-blue-700 hover:bg-blue-50 px-5 py-2.5 rounded-xl text-xs font-black shadow transition whitespace-nowrap self-stretch md:self-auto text-center"
+            >
+              Buka Analitik Mendalam &rarr;
+            </Link>
+          </div>
+
+          {/* TOP METRICS / KPI CARDS */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
-              <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Total Reservasi</p>
-              <p className="text-3xl font-black text-slate-800 dark:text-slate-100">{reservasiList.length}</p>
-              <span className="text-[10px] text-emerald-600 font-bold mt-1 inline-block">✓ {totalSelesai} selesai dieksekusi</span>
+            <div className="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm">
+              <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Pengguna Terdaftar</p>
+              <p className="text-3xl font-black text-slate-800 dark:text-slate-100">{usersList.length}</p>
+              <div className="flex items-center gap-2 mt-2 text-[10px] font-bold">
+                <span className="text-emerald-600">Internal: {totalInternal}</span> • 
+                <span className="text-blue-600">Eksternal: {totalExternal}</span>
+              </div>
             </div>
-            <div className="bg-emerald-50 dark:bg-emerald-950/20 p-5 rounded-2xl border border-emerald-100 dark:border-emerald-900/40 shadow-sm">
-              <p className="text-xs font-bold text-emerald-600 uppercase tracking-wider mb-1">Jam Operasional Alat</p>
+
+            <div className="bg-emerald-50 dark:bg-emerald-950/20 p-5 rounded-3xl border border-emerald-100 dark:border-emerald-900/40 shadow-sm">
+              <p className="text-xs font-bold text-emerald-600 uppercase tracking-wider mb-1">Jam Operasional Alat (30 Hari)</p>
               <p className="text-3xl font-black text-emerald-800 dark:text-emerald-200">{Math.round(totalDurasiJam)} <span className="text-sm font-bold">Jam</span></p>
-              <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-medium mt-1 inline-block">Akumulasi penggunaan lab</span>
+              <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-medium mt-1 inline-block">Akumulasi pengujian lab</span>
             </div>
-            <div className="bg-blue-50 dark:bg-blue-950/20 p-5 rounded-2xl border border-blue-100 dark:border-blue-900/40 shadow-sm">
-              <p className="text-xs font-bold text-blue-600 uppercase tracking-wider mb-1">Tingkat Penyelesaian</p>
+
+            <div className="bg-blue-50 dark:bg-blue-950/20 p-5 rounded-3xl border border-blue-100 dark:border-blue-900/40 shadow-sm">
+              <p className="text-xs font-bold text-blue-600 uppercase tracking-wider mb-1">Penyelesaian Reservasi</p>
               <p className="text-3xl font-black text-blue-800 dark:text-blue-200">{completionRate}%</p>
               <span className="text-[10px] text-blue-700 dark:text-blue-400 font-medium mt-1 inline-block">Rasio sukses pengujian</span>
             </div>
-            <div className="bg-purple-50 dark:bg-purple-950/20 p-5 rounded-2xl border border-purple-100 dark:border-purple-900/40 shadow-sm">
+
+            <div className="bg-purple-50 dark:bg-purple-950/20 p-5 rounded-3xl border border-purple-100 dark:border-purple-900/40 shadow-sm">
               <p className="text-xs font-bold text-purple-600 uppercase tracking-wider mb-1">Total Instrumen Lab</p>
               <p className="text-3xl font-black text-purple-800 dark:text-purple-200">{alatList.length}</p>
               <span className="text-[10px] text-purple-700 dark:text-purple-400 font-medium mt-1 inline-block">Alat terdaftar di katalog</span>
             </div>
           </div>
 
-          {/* GRAFIK & TOP INSTRUMEN */}
+          {/* DUA KOLOM ANALISIS UTAMA */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             
             {/* Top Instrumen */}
@@ -316,7 +374,7 @@ export default async function SuperadminPage(props: {
                 <h2 className="text-xs font-extrabold text-slate-800 dark:text-slate-200 mb-1 uppercase tracking-wider flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-purple-500"></span> Tren Reservasi {currentYear}
                 </h2>
-                <p className="text-xs text-slate-400 mb-4">Frekuensi reservasi alat masuk tiap bulan.</p>
+                <p className="text-xs text-slate-400 mb-4">Frekuensi pengujian alat tiap bulan.</p>
               </div>
               <div className="h-44 flex items-end justify-between gap-1.5">
                 {monthlyTrend.map((count, idx) => (
@@ -336,26 +394,70 @@ export default async function SuperadminPage(props: {
 
           </div>
 
-          {/* ASAL INSTANSI EKSTERNAL TERBANYAK */}
-          <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm">
-            <h2 className="text-xs font-extrabold text-slate-800 dark:text-slate-200 uppercase tracking-wider mb-4 flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-500"></span> Kolaborasi Instansi Eksternal Terbanyak
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              {topInstansi.map(([instansi, jumlah]) => (
-                <div key={instansi} className="p-3 bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 rounded-2xl">
-                  <p className="text-xs font-bold text-slate-700 dark:text-slate-200 truncate" title={instansi}>{instansi}</p>
-                  <p className="text-sm font-black text-blue-600 dark:text-blue-400 mt-1">{jumlah} <span className="text-[10px] font-normal text-slate-400">Periset / Mahasiswa</span></p>
-                </div>
-              ))}
+          {/* SEKSI KHUSUS ANALISIS PERISET EKSTERNAL */}
+          <section className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-6">
+            <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-4">
+              <div>
+                <h2 className="text-sm font-extrabold text-slate-800 dark:text-slate-100 uppercase tracking-wider flex items-center gap-2">
+                  <span>🎓</span> Demografi & Analisis Periset Eksternal
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">Statistik persebaran instansi dan jenjang civitas dari luar BRIN.</p>
+              </div>
+              <span className="text-xs font-bold bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 px-3 py-1 rounded-full border border-blue-200 dark:border-blue-800">
+                Total {totalExternal} Civitas
+              </span>
             </div>
-          </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              
+              {/* Distribution Jenjang */}
+              <div className="bg-slate-50 dark:bg-slate-800/40 p-5 rounded-2xl border border-slate-100 dark:border-slate-800">
+                <h3 className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-3">
+                  Sebaran Jenjang Pendidikan
+                </h3>
+                <div className="space-y-2.5">
+                  {Object.entries(eksternalJenjangMap).map(([jenjang, count]) => {
+                    const percent = Math.round((count / (totalExternal || 1)) * 100);
+                    return (
+                      <div key={jenjang}>
+                        <div className="flex justify-between text-xs font-bold mb-1">
+                          <span className="text-slate-700 dark:text-slate-300">{jenjang}</span>
+                          <span className="text-blue-600 dark:text-blue-400">{count} orang ({percent}%)</span>
+                        </div>
+                        <div className="w-full bg-slate-200 dark:bg-slate-700 h-2 rounded-full overflow-hidden">
+                          <div className="bg-blue-600 h-full transition-all duration-500" style={{ width: `${percent}%` }}></div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Top Instansi */}
+              <div className="bg-slate-50 dark:bg-slate-800/40 p-5 rounded-2xl border border-slate-100 dark:border-slate-800">
+                <h3 className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-3">
+                  Asal Universitas / Instansi Terbanyak
+                </h3>
+                <div className="space-y-2">
+                  {sortedInstansiEksternal.map(([instansi, count]) => (
+                    <div key={instansi} className="flex justify-between items-center p-2 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 text-xs">
+                      <span className="font-bold text-slate-800 dark:text-slate-200 truncate max-w-[240px]">{instansi}</span>
+                      <span className="font-black text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 rounded">
+                        {count} Periset
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+            </div>
+          </section>
 
         </div>
       )}
 
       {/* ========================================================================= */}
-      {/* TAB 2: KELRIS & KUOTA BIMBINGAN */}
+      {/* TAB 2: DISTRIBUSI KELRIS & KUOTA BIMBINGAN */}
       {/* ========================================================================= */}
       {activeTab === 'kelris' && (
         <section className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden animate-in fade-in duration-200">
@@ -364,7 +466,7 @@ export default async function SuperadminPage(props: {
               <h2 className="text-sm font-extrabold text-slate-800 dark:text-slate-200 uppercase tracking-wider flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-emerald-500"></span> Distribusi Bimbingan & Kuota per Kelris
               </h2>
-              <p className="text-xs text-slate-500 mt-1">Kelola batas penerimaan mahasiswa dan monitoring pembagian mentee ke setiap peneliti.</p>
+              <p className="text-xs text-slate-500 mt-1">Atur alokasi batas penerimaan periset eksternal dan monitoring pembimbingan per Peneliti Host.</p>
             </div>
           </div>
           
@@ -414,8 +516,8 @@ export default async function SuperadminPage(props: {
                     {Object.values(data.hosts).map(host => (
                       <div key={host.id} className="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-4 rounded-2xl">
                         <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2 mb-3">
-                          <p className="font-extrabold text-sm text-slate-800 dark:text-slate-100">👨‍🔬 {host.nama}</p>
-                          <span className="text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 px-2 py-0.5 rounded-full">{host.mentees.length} Bimbingan</span>
+                          <p className="font-extrabold text-sm text-slate-800 dark:text-slate-100">👨‍🔬 Host: {host.nama}</p>
+                          <span className="text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 px-2 py-0.5 rounded-full">{host.mentees.length} Mentee</span>
                         </div>
                         {host.mentees.length > 0 ? (
                           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
@@ -427,7 +529,7 @@ export default async function SuperadminPage(props: {
                             ))}
                           </div>
                         ) : (
-                          <p className="text-xs text-slate-400 italic">Belum ada mahasiswa/periset eksternal bimbingan.</p>
+                          <p className="text-xs text-slate-400 italic">Belum ada periset eksternal bimbingan.</p>
                         )}
                       </div>
                     ))}
@@ -440,14 +542,14 @@ export default async function SuperadminPage(props: {
       )}
 
       {/* ========================================================================= */}
-      {/* TAB 3: MANAJEMEN HAK AKSES PENGGUNA */}
+      {/* TAB 3: MANAJEMEN DIREKTORI PENGGUNA & HAK AKSES */}
       {/* ========================================================================= */}
       {activeTab === 'users' && (
         <section className="space-y-4 animate-in fade-in duration-200">
           <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
             <div>
               <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100">Direktori Pengguna & Hak Akses</h2>
-              <p className="text-xs text-slate-400">Kelola status verifikasi akun, role (Admin/User), dan izin periset.</p>
+              <p className="text-xs text-slate-400">Kelola status verifikasi akun, ubah role (Admin/User), dan kontrol akun terdaftar.</p>
             </div>
             
             <form method="GET" action="/superadmin" className="flex items-center gap-2 w-full md:w-auto">
@@ -457,45 +559,51 @@ export default async function SuperadminPage(props: {
                   type="text" 
                   name="q" 
                   defaultValue={q} 
-                  placeholder="Cari nama atau email..." 
-                  className="w-full pl-9 pr-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs outline-none focus:ring-2 focus:ring-blue-500"
+                  placeholder="Cari nama, email, instansi..." 
+                  className="w-full pl-9 pr-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold outline-none focus:ring-2 focus:ring-blue-500 text-slate-800 dark:text-slate-100"
                 />
                 <svg className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
               </div>
-              <button type="submit" className="bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-xl text-xs font-bold">
+              <button type="submit" className="bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer">
                 Cari
               </button>
             </form>
           </div>
 
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-500 uppercase tracking-wider">
-                    <th className="p-4 w-2/5">Profil Periset</th>
-                    <th className="p-4 w-1/4">Kontak</th>
+                    <th className="p-4 w-1/3">Profil Periset</th>
+                    <th className="p-4">Kontak & Instansi</th>
                     <th className="p-4">Kontrol Hak Akses</th>
+                    <th className="p-4 text-center">Detail</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
                   {paginatedUsers.map((usr) => (
                     <tr key={usr.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
+                      
                       <td className="p-4">
                         <div className="flex items-center gap-3">
-                          <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${usr.tipe_user === 'Internal' ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-700'}`}>
+                          <div className={`w-9 h-9 rounded-2xl flex items-center justify-center font-black text-xs shrink-0 ${usr.tipe_user === 'Internal' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300'}`}>
                             {usr.nama_lengkap?.charAt(0).toUpperCase()}
                           </div>
                           <div className="min-w-0">
                             <p className="font-bold text-sm text-slate-800 dark:text-slate-100 truncate">{usr.nama_lengkap}</p>
-                            <p className="text-[11px] text-slate-400 truncate">{usr.instansi} • {usr.tipe_user === 'Internal' ? usr.asal_kelris : usr.jenjang_eksternal}</p>
+                            <p className="text-[11px] text-slate-400 truncate">
+                              {usr.tipe_user} • <span className="font-semibold text-slate-600 dark:text-slate-300">{usr.role}</span>
+                            </p>
                           </div>
                         </div>
                       </td>
+
                       <td className="p-4">
-                        <p className="text-xs text-slate-600 dark:text-slate-300 truncate">{usr.email}</p>
-                        <p className="text-[10px] text-slate-400">{usr.no_hp || '-'}</p>
+                        <p className="text-xs font-semibold text-slate-700 dark:text-slate-300 truncate">{usr.instansi || '-'}</p>
+                        <p className="text-[11px] text-slate-400 truncate">{usr.email}</p>
                       </td>
+
                       <td className="p-4">
                         <UserAccessControls 
                           userId={usr.id} 
@@ -504,21 +612,27 @@ export default async function SuperadminPage(props: {
                           isSelf={usr.id === user.id} 
                         />
                       </td>
+
+                      <td className="p-4 text-center">
+                        <UserDetailModal user={usr} />
+                      </td>
+
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
 
+            {/* PAGINASI */}
             {totalPages > 1 && (
               <div className="bg-slate-50 dark:bg-slate-800/30 border-t border-slate-200 dark:border-slate-800 p-4 flex items-center justify-between">
-                <span className="text-xs text-slate-500">
+                <span className="text-xs text-slate-500 font-medium">
                   Menampilkan <strong>{offset + 1}</strong> - <strong>{Math.min(offset + ITEMS_PER_PAGE, totalUsersCount)}</strong> dari <strong>{totalUsersCount}</strong> pengguna
                 </span>
                 <div className="flex gap-2">
-                  <Link href={createPageUrl(Math.max(currentPage - 1, 1))} className="px-3 py-1 rounded-lg border text-xs font-bold bg-white dark:bg-slate-900">Prev</Link>
-                  <span className="px-2 text-xs font-bold self-center">Hal {currentPage} / {totalPages}</span>
-                  <Link href={createPageUrl(Math.min(currentPage + 1, totalPages))} className="px-3 py-1 rounded-lg border text-xs font-bold bg-white dark:bg-slate-900">Next</Link>
+                  <Link href={createPageUrl(Math.max(currentPage - 1, 1))} className="px-3 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold bg-white dark:bg-slate-900">Prev</Link>
+                  <span className="px-2 text-xs font-bold self-center text-blue-600 dark:text-blue-400">Hal {currentPage} / {totalPages}</span>
+                  <Link href={createPageUrl(Math.min(currentPage + 1, totalPages))} className="px-3 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold bg-white dark:bg-slate-900">Next</Link>
                 </div>
               </div>
             )}
@@ -533,17 +647,19 @@ export default async function SuperadminPage(props: {
         <div className="space-y-8 animate-in fade-in duration-200">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
             <div className="lg:col-span-1 flex flex-col gap-6">
+              
               <section className="bg-rose-50 dark:bg-rose-950/20 p-6 rounded-3xl border border-rose-100 dark:border-rose-900/30">
                 <h2 className="text-sm font-bold text-rose-900 dark:text-rose-400 mb-1">📢 Siaran Pengumuman Global</h2>
-                <p className="text-xs text-rose-700/80 dark:text-rose-500 mb-4">Pesan darurat atau instruksi pada banner publik.</p>
+                <p className="text-xs text-rose-700/80 dark:text-rose-500 mb-4">Pesan darurat atau instruksi pada banner publik halaman depan.</p>
                 <FormPengumuman dataAwal={pengumuman} />
               </section>
 
               <section className="bg-purple-50 dark:bg-purple-950/20 p-6 rounded-3xl border border-purple-100 dark:border-purple-900/30">
                 <h2 className="text-sm font-bold text-purple-900 dark:text-purple-400 mb-1">⚡ Kebijakan Auto-Approval</h2>
-                <p className="text-xs text-purple-700/80 dark:text-purple-500 mb-4">Konfigurasi birokrasi persetujuan lab secara global.</p>
+                <p className="text-xs text-purple-700/80 dark:text-purple-500 mb-4">Konfigurasi alur birokrasi persetujuan reservasi secara global.</p>
                 <ToggleAcc isWajibAcc={isWajibAcc} />
               </section>
+
             </div>
 
             <div className="lg:col-span-2">

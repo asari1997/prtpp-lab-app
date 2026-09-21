@@ -142,7 +142,7 @@ export async function submitReservasi(formData: FormData) {
   // =========================================================================
   // INSERT SATU BARIS KE DATABASE
   // =========================================================================
-  const { error } = await supabase.from('jadwal_reservasi').insert([{
+  const insertPayload: any = {
     user_id: user.id,
     alat_id: alat_id,
     tujuan_riset: tujuan_riset,
@@ -152,7 +152,14 @@ export async function submitReservasi(formData: FormData) {
     persetujuan_host: p_host,
     persetujuan_admin: p_admin,
     host_id: profile?.host_id 
-  }]);
+  };
+
+  // Jika langsung Auto-ACC, catat updated_at sebagai acuan grace period
+  if (status_akhir === 'Disetujui') {
+    insertPayload.updated_at = new Date().toISOString();
+  }
+
+  const { error } = await supabase.from('jadwal_reservasi').insert([insertPayload]);
 
   if (error) return { success: false, message: `Gagal menyimpan reservasi: ${error.message}` };
 
@@ -170,7 +177,7 @@ export async function submitReservasi(formData: FormData) {
     }
   }
 
-  // NOTIFIKASI 2: Beritahu Admin jika butuh persetujuan Admin langsung (misal: internal non-auto ACC)
+  // NOTIFIKASI 2: Beritahu Admin jika butuh persetujuan Admin langsung
   if (status_akhir === 'Menunggu Persetujuan' && p_admin === 'Menunggu' && p_host !== 'Menunggu') {
     try {
       await kirimNotifikasiAdmin(
@@ -183,7 +190,7 @@ export async function submitReservasi(formData: FormData) {
     }
   }
 
-  // NOTIFIKASI 3: Jika langsung Auto-ACC (Internal tanpa butuh ACC Admin)
+  // NOTIFIKASI 3: Jika langsung Auto-ACC
   if (status_akhir === 'Disetujui') {
     try {
       await kirimNotifikasiUser(
@@ -360,7 +367,6 @@ export async function updatePersetujuanHost(reservasiId: string, keputusan: 'Dis
 
   if (!user) return { success: false, message: 'Tidak ada akses.' };
 
-  // 1. Ambil detail reservasi LENGKAP (termasuk rentang waktu) untuk ruting, notifikasi & pengecekan tertimpa
   const { data: reservasi } = await supabase
     .from('jadwal_reservasi')
     .select('alat_id, user_id, waktu_mulai_rencana, waktu_selesai_rencana, katalog_alat(nama_alat)')
@@ -406,7 +412,11 @@ export async function updatePersetujuanHost(reservasiId: string, keputusan: 'Dis
 
   updatePayload.status_reservasi = statusMakro;
 
-  // 2. Eksekusi update status ke database
+  // Jika status akhirnya Disetujui karena Host, catat updated_at
+  if (statusMakro === 'Disetujui') {
+    updatePayload.updated_at = new Date().toISOString();
+  }
+
   const { error } = await supabase
     .from('jadwal_reservasi')
     .update(updatePayload)
@@ -415,23 +425,19 @@ export async function updatePersetujuanHost(reservasiId: string, keputusan: 'Dis
 
   if (error) return { success: false, message: error.message };
 
-  // =========================================================================
-  // 3. LOGIKA LANGKAH 3: JIKA STATUS MAKRO LANGSUNG 'DISETUJUI', TOLAK AJUAN BERIRISAN LAINNYA
-  // =========================================================================
   if (statusMakro === 'Disetujui' && reservasi) {
     const { data: ajuanTertimpa } = await supabase
       .from('jadwal_reservasi')
       .select('id, user_id')
       .eq('alat_id', reservasi.alat_id)
       .eq('status_reservasi', 'Menunggu Persetujuan')
-      .neq('id', reservasiId) // Abaikan reservasi yang baru saja disetujui Host
+      .neq('id', reservasiId) 
       .lt('waktu_mulai_rencana', reservasi.waktu_selesai_rencana)
       .gt('waktu_selesai_rencana', reservasi.waktu_mulai_rencana);
 
     if (ajuanTertimpa && ajuanTertimpa.length > 0) {
       const idsTertimpa = ajuanTertimpa.map(a => a.id);
 
-      // Ubah status ajuan yang tertimpa menjadi Ditolak
       await supabase
         .from('jadwal_reservasi')
         .update({
@@ -441,7 +447,6 @@ export async function updatePersetujuanHost(reservasiId: string, keputusan: 'Dis
         })
         .in('id', idsTertimpa);
 
-      // Kirim Push Notification ke masing-masing pemohon yang gugur
       const namaAlat = reservasi.katalog_alat?.nama_alat || 'alat';
       for (const a of ajuanTertimpa) {
         try {
@@ -458,7 +463,6 @@ export async function updatePersetujuanHost(reservasiId: string, keputusan: 'Dis
     }
   }
 
-  // 4. NOTIFIKASI HASIL ACC HOST KE PERISET PEMOHON
   if (reservasi?.user_id) {
     try {
       const namaAlat = reservasi.katalog_alat?.nama_alat || 'Alat';
@@ -512,7 +516,6 @@ export async function updatePersetujuanAdmin(
     return { success: false, message: 'Hanya Admin/Superadmin yang dapat memproses.' };
   }
 
-  // 1. Ambil data reservasi target
   const { data: reservasi, error: errFetch } = await supabase
     .from('jadwal_reservasi')
     .select('user_id, alat_id, waktu_mulai_rencana, waktu_selesai_rencana, katalog_alat(nama_alat)')
@@ -525,32 +528,36 @@ export async function updatePersetujuanAdmin(
 
   const status_reservasi = keputusan === 'Disetujui' ? 'Disetujui' : 'Ditolak';
 
-  // 2. Update Database untuk Reservasi Target
+  const updatePayload: any = {
+    persetujuan_admin: keputusan,
+    status_reservasi
+  };
+
+  // Jika disetujui admin, catat waktu updated_at untuk acuan grace period
+  if (keputusan === 'Disetujui') {
+    updatePayload.updated_at = new Date().toISOString();
+  }
+
   const { error } = await supabase
     .from('jadwal_reservasi')
-    .update({
-      persetujuan_admin: keputusan,
-      status_reservasi
-    })
+    .update(updatePayload)
     .eq('id', reservasiId);
 
   if (error) return { success: false, message: error.message };
 
-  // 3. JIKA DISETUJUI ADMIN: OTOMATIS GUGURKAN AJUAN LAIN YANG BERIRISAN & MASIH PENDING
   if (keputusan === 'Disetujui') {
     const { data: ajuanTertimpa } = await supabase
       .from('jadwal_reservasi')
       .select('id, user_id')
       .eq('alat_id', reservasi.alat_id)
       .eq('status_reservasi', 'Menunggu Persetujuan')
-      .neq('id', reservasiId) // Abaikan ID yang baru saja disetujui
+      .neq('id', reservasiId) 
       .lt('waktu_mulai_rencana', reservasi.waktu_selesai_rencana)
       .gt('waktu_selesai_rencana', reservasi.waktu_mulai_rencana);
 
     if (ajuanTertimpa && ajuanTertimpa.length > 0) {
       const idsTertimpa = ajuanTertimpa.map(a => a.id);
 
-      // Ubah status ajuan yang tertimpa menjadi Ditolak
       await supabase
         .from('jadwal_reservasi')
         .update({
@@ -560,7 +567,6 @@ export async function updatePersetujuanAdmin(
         })
         .in('id', idsTertimpa);
 
-      // Kirim Push Notification ke masing-masing pemohon yang gugur
       const namaAlat = reservasi.katalog_alat?.nama_alat || 'alat';
       for (const a of ajuanTertimpa) {
         try {
@@ -577,7 +583,6 @@ export async function updatePersetujuanAdmin(
     }
   }
 
-  // 4. Kirim Notifikasi Push ke Pemohon Utama
   try {
     const namaAlat = reservasi.katalog_alat?.nama_alat || 'Alat Laboratorium';
     if (keputusan === 'Disetujui') {
@@ -639,7 +644,8 @@ export async function buatReservasiInstan(alatId: string) {
     waktu_selesai_rencana: formatWIB(satuJamKedepan),
     status_reservasi: 'Disetujui',
     persetujuan_host: 'Disetujui',
-    persetujuan_admin: 'Disetujui'
+    persetujuan_admin: 'Disetujui',
+    updated_at: new Date().toISOString() // Tercatat untuk grace period
   }]);
 
   if (error) return { success: false, message: error.message };

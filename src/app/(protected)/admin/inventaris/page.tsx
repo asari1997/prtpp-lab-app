@@ -7,48 +7,112 @@ import AmbilBarangButton from './AmbilBarangButton';
 import AdminInventarisTable from './AdminInventarisTable';
 import TambahBarangMenu from './TambahBarangMenu';
 
-export default async function AdminInventarisPage() {
+export const dynamic = 'force-dynamic';
+
+export default async function AdminInventarisPage(props: {
+  searchParams: Promise<{ [key: string]: string | undefined }>
+}) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
 
-  // 1. Proteksi Halaman
+  // 1. Proteksi Akses Role
   const { data: profile } = await supabase.from('profiles').select('role').eq('id', user?.id).single();
   if (profile?.role !== 'admin' && profile?.role !== 'superadmin') {
     redirect('/');
   }
 
-  // 2. Ambil Ajuan Masuk
+  // 2. Tangkap SearchParams & Setup Filter/Pagination
+  const searchParams = await props.searchParams;
+  const q = searchParams?.q || '';
+  const kategoriParam = searchParams?.kategori || '';
+  const lokasiParam = searchParams?.lokasi || '';
+  const currentPage = Number(searchParams?.page) || 1;
+  const ITEMS_PER_PAGE = 10;
+  const offset = (currentPage - 1) * ITEMS_PER_PAGE;
+
+  // Daftar kategori yang DENGAN TEGAS DIKECUALIKAN (Alat/Peralatan Non-Habis Pakai)
+  // Bahan habis pakai fokus pada: Reagen, Bahan Kimia, Gas, Consumable Lab, Kit Analisis, dll.
+  const kategoriAlatPermanen = ['Alat Gelas', 'Glassware', 'Peralatan', 'Micropipette', 'Instrumen', 'Perangkat Ekstraksi'];
+
+  // =========================================================================
+  // 3. AMBIL DATA AJUAN MASUK (HANYA BAHAN HABIS PAKAI)
+  // =========================================================================
   const { data: ajuanMasuk } = await supabase
     .from('pengajuan_inventaris')
     .select(`
       *,
       profiles:pemohon_id(nama_lengkap, instansi),
-      katalog_inventaris!inner(nama_barang, satuan, kategori_kepemilikan)
+      katalog_inventaris!inner(nama_barang, satuan, kategori, kategori_kepemilikan)
     `)
     .eq('katalog_inventaris.kategori_kepemilikan', 'Fasilitas Lab')
     .eq('persetujuan_pemilik', 'Menunggu')
+    .not('katalog_inventaris.kategori', 'in', `(${kategoriAlatPermanen.join(',')})`)
     .order('created_at', { ascending: false });
 
-  // Ambil data barang yang sudah Disetujui
+  // =========================================================================
+  // 4. AMBIL DATA SIAP DISERAHKAN (DISERAHKAN KE PERISET)
+  // =========================================================================
   const { data: siapDiambil } = await supabase
     .from('pengajuan_inventaris')
     .select(`
       *,
       profiles:pemohon_id(nama_lengkap, instansi),
-      katalog_inventaris!inner(nama_barang, satuan, lokasi_simpan, kategori_kepemilikan)
+      katalog_inventaris!inner(nama_barang, satuan, lokasi_simpan, kategori, kategori_kepemilikan)
     `)
     .eq('katalog_inventaris.kategori_kepemilikan', 'Fasilitas Lab')
     .eq('status_pengajuan', 'Disetujui')
+    .not('katalog_inventaris.kategori', 'in', `(${kategoriAlatPermanen.join(',')})`)
     .order('created_at', { ascending: true });
 
-  // 3. Ambil Seluruh Daftar Stok
-  const { data: seluruhStok } = await supabase
+  // =========================================================================
+  // 5. AMBIL SELURUH STOK BAHAN HABIS PAKAI (DENGAN FILTER & PAGINATION)
+  // =========================================================================
+  let queryStok = supabase
     .from('katalog_inventaris')
     .select(`
       *,
       profiles:pemilik_id(nama_lengkap)
-    `)
-    .order('kategori', { ascending: true });
+    `, { count: 'exact' })
+    .not('kategori', 'in', `(${kategoriAlatPermanen.join(',')})`);
+
+  if (q) {
+    queryStok = queryStok.ilike('nama_barang', `%${q}%`);
+  }
+  if (kategoriParam) {
+    queryStok = queryStok.eq('kategori', kategoriParam);
+  }
+  if (lokasiParam) {
+    queryStok = queryStok.eq('lokasi_simpan', lokasiParam);
+  }
+
+  const { data: seluruhStok, count: totalStokCount } = await queryStok
+    .order('kategori', { ascending: true })
+    .range(offset, offset + ITEMS_PER_PAGE - 1);
+
+  // Ambil Opsi Filter Dropdown Unik (Khusus Bahan Habis Pakai)
+  const { data: optionsData } = await supabase
+    .from('katalog_inventaris')
+    .select('kategori, lokasi_simpan')
+    .not('kategori', 'in', `(${kategoriAlatPermanen.join(',')})`);
+
+  const uniqueKategori = Array.from(new Set(optionsData?.map(a => a.kategori).filter(Boolean))).sort();
+  const uniqueLokasi = Array.from(new Set(optionsData?.map(a => a.lokasi_simpan).filter(Boolean))).sort();
+
+  // Hitung Stat Stok Menipis
+  const stokMenipisCount = seluruhStok?.filter(item => (item.jumlah_stok ?? 0) <= (item.stok_minimum ?? 5)).length || 0;
+  const totalPages = totalStokCount ? Math.ceil(totalStokCount / ITEMS_PER_PAGE) : 1;
+
+  // Helper URL Filter
+  const createPageUrl = (pageNumber: number) => {
+    const params = new URLSearchParams();
+    if (q) params.set('q', q);
+    if (kategoriParam) params.set('kategori', kategoriParam);
+    if (lokasiParam) params.set('lokasi', lokasiParam);
+    params.set('page', pageNumber.toString());
+    return `/admin/inventaris?${params.toString()}`;
+  };
+
+  const hasActiveFilter = Boolean(q || kategoriParam || lokasiParam);
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-10 transition-colors duration-300">
@@ -57,21 +121,50 @@ export default async function AdminInventarisPage() {
         &larr; Kembali ke Pusat Kendali
       </Link>
       
-      <div className="flex justify-between items-end mb-8 gap-4">
+      {/* HEADER & EXECUTIVE STATS */}
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-8 gap-4">
         <div>
-          <h1 className="text-3xl font-extrabold text-slate-800 dark:text-slate-100 tracking-tight transition-colors">Manajemen Inventaris</h1>
-          <p className="text-slate-500 dark:text-slate-400 mt-1 transition-colors">Kelola stok bahan habis pakai dan proses permintaan periset.</p>
+          <div className="flex items-center gap-2">
+            <h1 className="text-3xl font-extrabold text-slate-800 dark:text-slate-100 tracking-tight transition-colors">
+              Inventaris Bahan Habis Pakai
+            </h1>
+            <span className="bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 text-xs font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider">
+              Consumables
+            </span>
+          </div>
+          <p className="text-slate-500 dark:text-slate-400 mt-1 transition-colors">
+            Kelola persediaan reagen, bahan kimia, gas, dan bahan habis pakai laboratorium.
+          </p>
         </div>
 
-        {/* GUNAKAN MENU BARU DI SINI */}
-        <TambahBarangMenu />
+        {/* Ringkasan Cepat */}
+        <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto">
+          <div className="flex items-center gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3.5 py-2 rounded-2xl shadow-sm">
+            <div className="text-center">
+              <span className="text-[10px] font-bold uppercase text-slate-400 block">Total Item</span>
+              <span className="text-sm font-extrabold text-slate-800 dark:text-slate-100">{totalStokCount || 0}</span>
+            </div>
+            <div className="h-6 w-[1px] bg-slate-200 dark:bg-slate-800 mx-1"></div>
+            <div className="text-center">
+              <span className="text-[10px] font-bold uppercase text-amber-600 dark:text-amber-400 block">Permintaan</span>
+              <span className="text-sm font-extrabold text-amber-700 dark:text-amber-400">{ajuanMasuk?.length || 0}</span>
+            </div>
+            <div className="h-6 w-[1px] bg-slate-200 dark:bg-slate-800 mx-1"></div>
+            <div className="text-center">
+              <span className="text-[10px] font-bold uppercase text-rose-600 dark:text-rose-400 block">Stok Menipis</span>
+              <span className="text-sm font-extrabold text-rose-600 dark:text-rose-400">{stokMenipisCount}</span>
+            </div>
+          </div>
+
+          <TambahBarangMenu />
+        </div>
       </div>
 
       {/* SEKSI 1: PERMINTAAN PERLU DIPROSES */}
       <section className="mb-12">
         <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100 mb-6 flex items-center gap-2 transition-colors">
           <span className="w-2 h-7 bg-amber-500 rounded-full"></span>
-          Menunggu Persetujuan Admin
+          Menunggu Persetujuan Permintaan Bahan
         </h2>
 
         {ajuanMasuk && ajuanMasuk.length > 0 ? (
@@ -108,17 +201,17 @@ export default async function AdminInventarisPage() {
             ))}
           </div>
         ) : (
-          <div className="bg-white dark:bg-slate-900 p-10 rounded-3xl border border-dashed border-slate-200 dark:border-slate-800 text-center transition-colors duration-300">
-            <p className="text-slate-400 dark:text-slate-500 text-sm transition-colors">Tidak ada permintaan bahan Fasilitas Lab yang menunggu.</p>
+          <div className="bg-white dark:bg-slate-900 p-8 rounded-3xl border border-dashed border-slate-200 dark:border-slate-800 text-center transition-colors duration-300">
+            <p className="text-slate-400 dark:text-slate-500 text-sm transition-colors">Tidak ada permintaan bahan habis pakai yang menunggu persetujuan.</p>
           </div>
         )}
       </section>
 
-      {/* SEKSI TAMBAHAN: BARANG SIAP DIAMBIL */}
+      {/* SEKSI 2: BARANG SIAP DISERAHKAN */}
       <section className="mb-12">
         <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100 mb-6 flex items-center gap-2 transition-colors">
           <span className="w-2 h-7 bg-blue-500 rounded-full"></span>
-          Barang Siap Diserahkan
+          Bahan Siap Diserahkan Ke Periset
         </h2>
 
         {siapDiambil && siapDiambil.length > 0 ? (
@@ -144,19 +237,116 @@ export default async function AdminInventarisPage() {
           </div>
         ) : (
           <div className="bg-white dark:bg-slate-900 p-8 rounded-3xl border border-dashed border-slate-200 dark:border-slate-800 text-center transition-colors duration-300">
-            <p className="text-slate-400 dark:text-slate-500 text-sm transition-colors">Tidak ada barang yang antre untuk diambil.</p>
+            <p className="text-slate-400 dark:text-slate-500 text-sm transition-colors">Tidak ada antrean bahan yang siap diserahkan.</p>
           </div>
         )}
       </section>
 
-      {/* 2. MONITORING SELURUH STOK */}
+      {/* SEKSI 3: DATA STOK BAHAN HABIS PAKAI & FILTER */}
       <section>
-        <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100 mb-6 flex items-center gap-2 transition-colors">
-          <span className="w-2 h-7 bg-blue-600 rounded-full"></span>
-          Data Inventaris Keseluruhan
-        </h2>
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
+          <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2 transition-colors">
+            <span className="w-2 h-7 bg-emerald-600 rounded-full"></span>
+            Stok Bahan Habis Pakai
+          </h2>
+        </div>
 
+        {/* FORM FILTER & PENCARIAN STOK */}
+        <form method="GET" action="/admin/inventaris" className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 mb-6 shadow-sm">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-center">
+            
+            {/* Input Pencarian */}
+            <div>
+              <input 
+                type="text" 
+                name="q" 
+                placeholder="Cari nama bahan / reagen..." 
+                defaultValue={q}
+                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold outline-none focus:ring-2 focus:ring-emerald-500 text-slate-800 dark:text-slate-100"
+              />
+            </div>
+
+            {/* Filter Kategori */}
+            <div>
+              <select 
+                name="kategori" 
+                defaultValue={kategoriParam} 
+                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold outline-none focus:ring-2 focus:ring-emerald-500 text-slate-700 dark:text-slate-200 cursor-pointer"
+              >
+                <option value="">Semua Kategori Bahan</option>
+                {uniqueKategori.map(kat => (
+                  <option key={kat as string} value={kat as string}>{kat as string}</option>
+                ))}
+              </select>
+            </div>
+
+            {/* Filter Lokasi Simpan */}
+            <div>
+              <select 
+                name="lokasi" 
+                defaultValue={lokasiParam} 
+                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold outline-none focus:ring-2 focus:ring-emerald-500 text-slate-700 dark:text-slate-200 cursor-pointer"
+              >
+                <option value="">Semua Lokasi Simpan</option>
+                {uniqueLokasi.map(loc => (
+                  <option key={loc as string} value={loc as string}>{loc as string}</option>
+                ))}
+              </select>
+            </div>
+
+            {/* Tombol Filter */}
+            <div className="flex items-center gap-2">
+              <button type="submit" className="flex-1 bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white py-2 px-4 rounded-xl text-xs font-bold transition-colors">
+                Filter
+              </button>
+
+              {hasActiveFilter && (
+                <Link href="/admin/inventaris" className="bg-red-50 hover:bg-red-100 text-red-600 dark:bg-red-900/20 border border-red-200 dark:border-red-900/50 p-2 rounded-xl text-xs font-bold transition-colors" title="Reset Filter">
+                  ✖
+                </Link>
+              )}
+            </div>
+
+          </div>
+        </form>
+
+        {/* TABEL STOK INVENTARIS */}
         <AdminInventarisTable seluruhStok={seluruhStok || []} />
+
+        {/* PAGINATION */}
+        {totalPages > 1 && (
+          <div className="mt-4 px-6 py-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl flex items-center justify-between">
+            <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+              Menampilkan <strong className="text-slate-800 dark:text-slate-200">{offset + 1}-{Math.min(offset + ITEMS_PER_PAGE, totalStokCount || 0)}</strong> dari <strong className="text-slate-800 dark:text-slate-200">{totalStokCount}</strong> item bahan
+            </span>
+
+            <div className="flex items-center gap-2">
+              {currentPage > 1 ? (
+                <Link href={createPageUrl(currentPage - 1)} className="px-3 py-1.5 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                  &larr; Prev
+                </Link>
+              ) : (
+                <span className="px-3 py-1.5 border border-transparent text-xs font-bold text-slate-400 dark:text-slate-600 opacity-50 cursor-not-allowed">
+                  &larr; Prev
+                </span>
+              )}
+
+              <span className="px-3 py-1.5 text-xs font-extrabold text-emerald-600 dark:text-emerald-400">
+                {currentPage} / {totalPages}
+              </span>
+
+              {currentPage < totalPages ? (
+                <Link href={createPageUrl(currentPage + 1)} className="px-3 py-1.5 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                  Next &rarr;
+                </Link>
+              ) : (
+                <span className="px-3 py-1.5 border border-transparent text-xs font-bold text-slate-400 dark:text-slate-600 opacity-50 cursor-not-allowed">
+                  Next &rarr;
+                </span>
+              )}
+            </div>
+          </div>
+        )}
       </section>
     </div>
   );

@@ -49,7 +49,7 @@ export default async function InventarisPage({
             Cek Inventaris Lab
           </h1>
           <p className="text-emerald-100 dark:text-slate-300 md:text-lg mb-8 max-w-2xl mx-auto transition-colors">
-            Pantau stok bahan kimia, alat gelas, dan barang habis pakai lainnya secara real-time.
+            Pantau stok bahan kimia, reagen, dan barang habis pakai lainnya secara real-time.
           </p>
 
           {/* Kolom Pencarian Cepat */}
@@ -59,7 +59,7 @@ export default async function InventarisPage({
                 type="text" 
                 name="q"
                 defaultValue={searchQuery}
-                placeholder="Cari bahan (misal: Etanol, Beaker...)" 
+                placeholder="Cari bahan (misal: Etanol, Antosianin...)" 
                 className="w-full pl-12 pr-4 py-3 text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 rounded-full border-0 focus:ring-4 focus:ring-emerald-300 dark:focus:ring-emerald-600 outline-none shadow-lg text-base bg-white dark:bg-slate-800 transition-colors duration-300"
               />
               <button type="submit" className="absolute left-4 top-3.5 text-slate-400 dark:text-slate-500 transition-colors duration-300">

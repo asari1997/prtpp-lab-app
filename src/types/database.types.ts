@@ -49,7 +49,7 @@ export interface KatalogAlat {
 export interface KatalogInventaris {
   id: string;
   nama_barang: string;
-  kategori: string; // 'Bahan Kimia', 'Alat Gelas', 'Micropipet', 'Lainnya'
+  kategori: string;
   kategori_kepemilikan: string; // 'Fasilitas Lab' atau 'Pribadi/Proyek'
   pemilik_id?: string | null;
   stok: number;

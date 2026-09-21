@@ -18,7 +18,11 @@ export async function updateStatusReservasi(reservasiId: string, statusBaru: str
   // 2. Siapkan data yang akan di-update
   const updatePayload: any = { 
     status_reservasi: statusBaru,
-    persetujuan_admin: statusBaru 
+    persetujuan_admin: statusBaru,
+    // =======================================================================
+    // LOGIKA BARU: MEMASTIKAN WAKTU UPDATE SELALU TERCATAT (Untuk Grace Period)
+    // =======================================================================
+    updated_at: new Date().toISOString()
   };
 
   if (statusBaru === 'Disetujui' || statusBaru === 'Ditolak') {

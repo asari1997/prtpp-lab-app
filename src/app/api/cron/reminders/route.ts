@@ -58,7 +58,6 @@ export async function GET(req: Request) {
   // TUGAS 1: AUTO-EXPIRE PENGAJUAN PENDING YANG MEMANG HARUS GUGUR
   // =========================================================================
   try {
-    // Tarik relasi ke katalog_alat untuk mengecek status penggunaan bersama (is_shared / pemakaian_bersama)
     const { data: allReservasi, error: errFetch } = await supabase
       .from('jadwal_reservasi')
       .select(`
@@ -87,26 +86,16 @@ export async function GET(req: Request) {
 
         if (!isPendingStatus) return false;
 
-        // Cek apakah alat disetting bisa digunakan bersama (shared)
-        // Adjust nama properti sesuai kolom DB kamu (misal: bisa_digunakan_bersama, is_shared, dsb)
         const alatData = Array.isArray(item.katalog_alat) ? item.katalog_alat[0] : item.katalog_alat;
         const isBisaBersama = alatData?.bisa_digunakan_bersama === true || alatData?.bisa_digunakan_bersama === 'Ya';
 
-        const waktuMulaiMs = parseToWibTimestamp(item.waktu_mulai_rencana);
         const waktuSelesaiMs = parseToWibTimestamp(item.waktu_selesai_rencana);
 
-        let isPast = false;
-
-        if (isBisaBersama) {
-          // JIKA ALAT BISA DIGUNAKAN BERSAMA:
-          // Ajuan TIDAK langsung gugur saat waktu_mulai_rencana lewat.
-          // Ajuan baru dianggap gugur jika seluruh rentang waktu sesi sudah usai (lewat waktu_selesai_rencana).
-          isPast = waktuSelesaiMs > 0 && waktuSelesaiMs < sekarangMs;
-        } else {
-          // JIKA ALAT EKSKLUSIF (Eksklusif 1 user per slot):
-          // Gugur jika sudah melewati waktu mulai tanpa persetujuan.
-          isPast = waktuMulaiMs > 0 && waktuMulaiMs < sekarangMs;
-        }
+        // LOGIKA BARU:
+        // Reservasi yang masih 'Menunggu' HANYA digugurkan jika WAKTU SELESAI sudah lewat.
+        // Ini memastikan Admin/Host tetap bisa melakukan "Late Approval" meskipun waktu mulai sudah lewat.
+        // Berlaku sama untuk alat eksklusif maupun shared.
+        const isPast = waktuSelesaiMs > 0 && waktuSelesaiMs < sekarangMs;
 
         debugAllFetched.push({
           id: item.id,
@@ -130,7 +119,7 @@ export async function GET(req: Request) {
             status_reservasi: 'Batal',
             persetujuan_admin: 'Ditolak',
             persetujuan_host: 'Ditolak',
-            catatan_admin: 'Gugur otomatis oleh sistem karena masa reservasi telah berakhir tanpa persetujuan.'
+            catatan_admin: 'Gugur otomatis oleh sistem karena seluruh sesi waktu reservasi telah berlalu tanpa persetujuan.'
           })
           .in('id', expiredIds);
 
@@ -151,7 +140,7 @@ export async function GET(req: Request) {
               await kirimNotifikasiUser(
                 item.user_id,
                 'Pengajuan Reservasi Gugur ⚠️',
-                `Ajuan instrumen ${namaAlat} Anda dibatalkan otomatis oleh sistem karena melewati batas waktu tanpa persetujuan admin.`,
+                `Ajuan instrumen ${namaAlat} Anda dibatalkan sistem karena waktu sesi telah sepenuhnya berakhir tanpa persetujuan.`,
                 '/dashboard'
               );
             } catch (err) {
@@ -166,7 +155,7 @@ export async function GET(req: Request) {
   }
 
   // =========================================================================
-  // TUGAS 2: REMINDERS 15 MENIT SEBELUM WAKTU MULAI (Sama seperti sebelumnya)
+  // TUGAS 2: REMINDERS 15 MENIT SEBELUM WAKTU MULAI
   // =========================================================================
   let totalReminderTerkirim = 0;
   const windowAwalMs = sekarangMs - 5 * 60 * 1000;

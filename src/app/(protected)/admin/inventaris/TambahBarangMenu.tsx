@@ -27,13 +27,14 @@ export default function TambahBarangMenu() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // FUNGSI 1: Unduh Template CSV yang Kompatibel dengan Excel
+  // FUNGSI 1: Unduh Template CSV Khusus Bahan Habis Pakai (Terintegrasi Stok Minimum)
   const handleDownloadTemplate = () => {
-    const header = ['nama_barang', 'kategori', 'stok', 'satuan', 'lokasi_simpan'];
+    const header = ['nama_barang', 'kategori', 'stok', 'satuan', 'lokasi_simpan', 'stok_minimum'];
     const contohData = [
-      ['Ethanol 96%', 'Bahan Kimia', '10', 'Liter', 'Lemari Asam B2'],
-      ['Tips Mikropipet 1000 uL', 'Consumables', '5', 'Pack', 'Rak Alat A1'],
-      ['DPPH Powder', 'Reagen', '2', 'Gram', 'Kulkas Reagen 4C']
+      ['Ethanol 96% Pro Analisis', 'Bahan Kimia', '10', 'Liter', 'Lemari Asam B2', '2'],
+      ['DPPH Powder (1 Gram)', 'Reagen', '5', 'Botol', 'Kulkas Reagen 4C', '1'],
+      ['Gas Argon Ultra Pure', 'Gas', '3', 'Tabung', 'Gudang Gas A1', '1'],
+      ['Sarung Tangan Nitril Size M', 'Consumables', '20', 'Box', 'Rak Bahan A2', '5']
     ];
 
     const csvContent = [
@@ -41,19 +42,19 @@ export default function TambahBarangMenu() {
       ...contohData.map(row => row.map(cell => `"${cell}"`).join(','))
     ].join('\n');
 
-    // Menambahkan BOM (\uFEFF) agar Microsoft Excel langsung mendeteksi UTF-8 dengan rapi
+    // BOM (\uFEFF) untuk kerapian encoding di Microsoft Excel
     const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', 'template_inventaris_prtpp.csv');
+    link.setAttribute('download', 'template_bahan_habis_pakai_prtpp.csv');
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     setIsOpenMenu(false);
   };
 
-  // FUNGSI 2: Parse File CSV saat Diupload
+  // FUNGSI 2: Parse File CSV saat Diupload & Filter Barang Non-Habis Pakai
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -75,20 +76,30 @@ export default function TambahBarangMenu() {
     }
 
     const parsedRows: any[] = [];
+    
+    // Kata kunci kategori / nama yang dihindari (Alat permanen / Glassware / Pipet)
+    const kategoriBanned = ['alat gelas', 'glassware', 'peralatan', 'micropipette', 'mikropipet', 'instrumen', 'alat laboratorium'];
 
-    // Lewati baris 0 (header), proses baris 1 ke atas
+    // Lewati baris 0 (header)
     for (let i = 1; i < lines.length; i++) {
-      // Regex untuk memecah CSV yang menangani tanda kutip (quotes)
       const matches = lines[i].match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g) || lines[i].split(',');
       const cleaned = matches.map(m => m.replace(/^"|"$/g, '').trim());
 
       if (cleaned.length >= 4 && cleaned[0]) {
+        let kat = cleaned[1] || 'Consumables';
+        
+        // Proteksi 1: Jika kategori terdeteksi sebagai alat permanen, ubah otomatis ke 'Consumables'
+        if (kategoriBanned.some(banned => kat.toLowerCase().includes(banned))) {
+          kat = 'Consumables';
+        }
+
         parsedRows.push({
           nama_barang: cleaned[0],
-          kategori: cleaned[1] || 'Umum',
+          kategori: kat,
           stok: parseInt(cleaned[2], 10) || 0,
           satuan: cleaned[3] || 'Pcs',
-          lokasi_simpan: cleaned[4] || 'Lab Utama',
+          lokasi_simpan: cleaned[4] || 'Gudang Bahan Lab',
+          stok_minimum: parseInt(cleaned[5], 10) || 2,
           kategori_kepemilikan: 'Fasilitas Lab'
         });
       }
@@ -105,7 +116,7 @@ export default function TambahBarangMenu() {
     try {
       const res = await bulkInsertInventaris(csvData);
       if (res.success) {
-        alert(`Berhasil menambahkan ${csvData.length} barang baru ke inventaris!`);
+        alert(`Berhasil menambahkan ${csvData.length} item bahan habis pakai baru!`);
         setShowModal(false);
         setCsvData([]);
         setFileName('');
@@ -126,9 +137,9 @@ export default function TambahBarangMenu() {
       <button
         type="button"
         onClick={() => setIsOpenMenu(!isOpenMenu)}
-        className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-3 rounded-2xl font-bold shadow-md transition flex items-center gap-2 cursor-pointer"
+        className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-2xl font-bold shadow-md transition flex items-center gap-2 cursor-pointer text-sm"
       >
-        <span>+</span> Tambah Barang
+        <span>+</span> Tambah Bahan
         <svg className={`w-4 h-4 transition-transform duration-200 ${isOpenMenu ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
         </svg>
@@ -142,10 +153,10 @@ export default function TambahBarangMenu() {
             onClick={() => setIsOpenMenu(false)}
             className="flex items-center gap-3 px-4 py-3 text-sm font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
           >
-            <span className="p-2 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 rounded-xl">📝</span>
+            <span className="p-2 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 rounded-xl">🧪</span>
             <div>
               <p className="leading-none">Input Satuan (Form)</p>
-              <span className="text-[10px] text-slate-400 font-normal">Isi detail barang satu per satu</span>
+              <span className="text-[10px] text-slate-400 font-normal">Isi detail reagen/bahan satu per satu</span>
             </div>
           </Link>
 
@@ -160,7 +171,7 @@ export default function TambahBarangMenu() {
             <span className="p-2 bg-blue-50 dark:bg-blue-950/40 text-blue-600 rounded-xl">📊</span>
             <div>
               <p className="leading-none">Upload Excel / CSV</p>
-              <span className="text-[10px] text-slate-400 font-normal">Impor banyak data sekaligus</span>
+              <span className="text-[10px] text-slate-400 font-normal">Impor banyak stok bahan sekaligus</span>
             </div>
           </button>
         </div>
@@ -173,8 +184,8 @@ export default function TambahBarangMenu() {
             
             <div className="flex justify-between items-start">
               <div>
-                <h3 className="text-xl font-extrabold text-slate-800 dark:text-slate-100">Upload Inventaris Massal</h3>
-                <p className="text-xs text-slate-500 mt-1">Gunakan berkas CSV/Excel untuk menambahkan banyak stok sekaligus.</p>
+                <h3 className="text-xl font-extrabold text-slate-800 dark:text-slate-100">Upload Bahan Habis Pakai Massal</h3>
+                <p className="text-xs text-slate-500 mt-1">Gunakan berkas CSV/Excel untuk menambahkan stok reagen, kimia, gas, & consumable.</p>
               </div>
               <button 
                 onClick={() => setShowModal(false)}
@@ -184,16 +195,24 @@ export default function TambahBarangMenu() {
               </button>
             </div>
 
+            {/* BATASAN MODAL / NOTICE */}
+            <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/40 p-3 rounded-xl text-[11px] text-amber-800 dark:text-amber-300 flex items-start gap-2">
+              <span className="text-base">⚠️</span>
+              <p>
+                <strong>Khusus Bahan Habis Pakai:</strong> Halaman ini khusus untuk stok bahan kimia, reagen, gas, dan consumable. Untuk alat kaca, mikropipet, dan instrumen permanen, silakan kelola melalui <strong>Katalog Alat</strong>.
+              </p>
+            </div>
+
             {/* BANNER UNDUH TEMPLATE */}
-            <div className="bg-blue-50 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/40 p-4 rounded-2xl flex items-center justify-between gap-3">
+            <div className="bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900/40 p-4 rounded-2xl flex items-center justify-between gap-3">
               <div className="space-y-0.5">
-                <p className="text-xs font-bold text-blue-900 dark:text-blue-200">Belum punya formatnya?</p>
-                <p className="text-[11px] text-blue-700 dark:text-blue-400">Unduh format template CSV resmi yang siap diedit di Excel.</p>
+                <p className="text-xs font-bold text-emerald-900 dark:text-emerald-200">Format Template Khusus Bahan</p>
+                <p className="text-[11px] text-emerald-700 dark:text-emerald-400">Unduh format CSV resmi yang sudah mencakup kolom stok minimum alert.</p>
               </div>
               <button
                 type="button"
                 onClick={handleDownloadTemplate}
-                className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shrink-0 shadow-sm transition flex items-center gap-1.5 cursor-pointer"
+                className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shrink-0 shadow-sm transition flex items-center gap-1.5 cursor-pointer"
               >
                 <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
                 Unduh Template
@@ -210,7 +229,7 @@ export default function TambahBarangMenu() {
               />
               {fileName && (
                 <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
-                  ✓ {fileName} — ({csvData.length} baris barang terdeteksi)
+                  ✓ {fileName} — ({csvData.length} baris bahan terdeteksi)
                 </p>
               )}
             </div>
@@ -221,13 +240,15 @@ export default function TambahBarangMenu() {
                 <p className="font-bold text-slate-500 mb-1 px-2">Pratinjau Data Masuk:</p>
                 <ul className="divide-y divide-slate-200 dark:divide-slate-800 px-2">
                   {csvData.slice(0, 5).map((d, idx) => (
-                    <li key={idx} className="py-1 flex justify-between">
+                    <li key={idx} className="py-1 flex justify-between items-center">
                       <span className="font-medium text-slate-700 dark:text-slate-200 truncate max-w-[200px]">{d.nama_barang}</span>
-                      <span className="text-slate-500">{d.stok} {d.satuan} • {d.lokasi_simpan}</span>
+                      <span className="text-slate-500">
+                        {d.stok} {d.satuan} • Min: {d.stok_minimum} • {d.lokasi_simpan}
+                      </span>
                     </li>
                   ))}
                   {csvData.length > 5 && (
-                    <li className="pt-1 text-center text-slate-400 italic">...dan {csvData.length - 5} barang lainnya</li>
+                    <li className="pt-1 text-center text-slate-400 italic">...dan {csvData.length - 5} item bahan lainnya</li>
                   )}
                 </ul>
               </div>
@@ -238,7 +259,7 @@ export default function TambahBarangMenu() {
               <button 
                 type="button" 
                 onClick={() => setShowModal(false)} 
-                className="flex-1 py-3 text-sm font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer"
+                className="flex-1 py-3 text-sm font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer transition-colors"
               >
                 Batal
               </button>
@@ -248,7 +269,7 @@ export default function TambahBarangMenu() {
                 onClick={handleSaveBulk}
                 className="flex-[2] py-3 text-sm font-black text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-md disabled:opacity-50 transition cursor-pointer"
               >
-                {isLoading ? 'Menyimpan...' : `Simpan ${csvData.length} Barang`}
+                {isLoading ? 'Menyimpan...' : `Simpan ${csvData.length} Item Bahan`}
               </button>
             </div>
 

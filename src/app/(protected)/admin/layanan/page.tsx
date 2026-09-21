@@ -6,10 +6,14 @@ import LemburActionButtons from '../../dashboard/LemburActionButtons';
 import PerpanjanganActionButtons from '../../dashboard/PerpanjanganActionButtons';
 import BebasLabActionButtons from '../../dashboard/BebasLabActionButtons';
 import K3ActionButtons from './K3ActionButtons';
+import DetailLayananModal from './DetailLayananModal';
 
-export const metadata = { title: 'Manajemen Layanan Admin - PRTPP' };
+export const metadata = { title: 'Manajemen Layanan & K3 Admin - PRTPP' };
+export const dynamic = 'force-dynamic';
 
-export default async function AdminLayananPage() {
+export default async function AdminLayananPage(props: {
+  searchParams: Promise<{ [key: string]: string | undefined }>
+}) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
 
@@ -19,298 +23,484 @@ export default async function AdminLayananPage() {
     redirect('/');
   }
 
-  // Simpan role pengguna saat ini untuk filter UI di bawah
   const userRole = profile?.role;
+  const searchParams = await props.searchParams;
 
-  // 2. Ambil Ajuan Lembur
-  const { data: ajuanLembur } = await supabase
+  const activeTab = searchParams?.tab || 'antrean'; // 'antrean' | 'arsip'
+  const searchQuery = searchParams?.q || '';
+
+  // =========================================================================
+  // 2. FETCH DATA K3, LEMBUR, PERPANJANGAN, BEBAS LAB
+  // =========================================================================
+  let queryK3 = supabase
+    .from('laporan_k3')
+    .select('*, profiles!pelapor_id(nama_lengkap, no_hp, instansi)')
+    .order('waktu_kejadian', { ascending: false });
+
+  let queryLembur = supabase
     .from('pengajuan_lembur')
     .select('*, profiles!user_id(nama_lengkap, instansi, tipe_user)')
-    .eq('persetujuan_admin', 'Menunggu')
-    .in('persetujuan_host', ['Disetujui', 'Tidak Perlu'])
-    .order('tanggal_lembur', { ascending: true });
+    .order('tanggal_lembur', { ascending: false });
 
-  // 3. Ambil Ajuan Perpanjangan
-  const { data: ajuanPerpanjangan } = await supabase
+  let queryPerpanjangan = supabase
     .from('pengajuan_perpanjangan')
     .select('*, profiles!user_id(nama_lengkap, instansi, tipe_user)')
-    .eq('persetujuan_admin', 'Menunggu')
-    .in('persetujuan_host', ['Disetujui', 'Tidak Perlu'])
-    .order('created_at', { ascending: true });
+    .order('created_at', { ascending: false });
 
-  // 4. Ambil Ajuan Bebas Lab
-  const { data: ajuanBebasLab } = await supabase
+  let queryBebasLab = supabase
     .from('pengajuan_bebas_lab')
     .select('*, profiles!user_id(nama_lengkap, instansi)')
-    .eq('persetujuan_admin', 'Menunggu')
-    .in('persetujuan_host', ['Disetujui', 'Tidak Perlu'])
-    .order('created_at', { ascending: true });
+    .order('created_at', { ascending: false });
 
-  // 5. Ambil Laporan K3
-  const { data: laporanK3, error: errorK3 } = await supabase
-    .from('laporan_k3')
-    .select('*, profiles!pelapor_id(nama_lengkap, no_hp)')
-    .eq('status_laporan', 'Menunggu Tindakan') 
-    .order('waktu_kejadian', { ascending: false })
-    .limit(10);
-
-  if (errorK3) {
-    console.error("🚨 ERROR QUERY LAPORAN K3:", errorK3.message);
+  if (activeTab === 'antrean') {
+    queryK3 = queryK3.eq('status_laporan', 'Menunggu Tindakan');
+    queryLembur = queryLembur.eq('persetujuan_admin', 'Menunggu').in('persetujuan_host', ['Disetujui', 'Tidak Perlu']);
+    queryPerpanjangan = queryPerpanjangan.eq('persetujuan_admin', 'Menunggu').in('persetujuan_host', ['Disetujui', 'Tidak Perlu']);
+    queryBebasLab = queryBebasLab.eq('persetujuan_admin', 'Menunggu').in('persetujuan_host', ['Disetujui', 'Tidak Perlu']);
+  } else {
+    queryK3 = queryK3.neq('status_laporan', 'Menunggu Tindakan');
+    queryLembur = queryLembur.neq('persetujuan_admin', 'Menunggu');
+    queryPerpanjangan = queryPerpanjangan.neq('persetujuan_admin', 'Menunggu');
+    queryBebasLab = queryBebasLab.neq('persetujuan_admin', 'Menunggu');
   }
 
-  // Helper format tanggal
-  const formatTgl = (isoDate: string) => {
-    return new Date(isoDate).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const [
+    { data: laporanK3Raw },
+    { data: ajuanLemburRaw },
+    { data: ajuanPerpanjanganRaw },
+    { data: ajuanBebasLabRaw }
+  ] = await Promise.all([queryK3, queryLembur, queryPerpanjangan, queryBebasLab]);
+
+  // Helper Filter Pencarian Teks
+  const applySearch = (list: any[]) => {
+    if (!searchQuery.trim()) return list || [];
+    const qLower = searchQuery.toLowerCase();
+    return (list || []).filter((item: any) => {
+      const namaUser = item.profiles?.nama_lengkap?.toLowerCase() || '';
+      const instansi = item.profiles?.instansi?.toLowerCase() || '';
+      const ekstra = (item.jenis_insiden || item.tujuan_lembur || item.alasan_perpanjangan || '').toLowerCase();
+      return namaUser.includes(qLower) || instansi.includes(qLower) || ekstra.includes(qLower);
+    });
   };
 
-  const formatJam = (isoDate: string) => {
-    return new Date(isoDate).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+  const laporanK3 = applySearch(laporanK3Raw || []);
+  const ajuanLembur = applySearch(ajuanLemburRaw || []);
+  const ajuanPerpanjangan = applySearch(ajuanPerpanjanganRaw || []);
+  const ajuanBebasLab = applySearch(ajuanBebasLabRaw || []);
+
+  // Format Helper
+  const formatTgl = (isoDate: string) => {
+    if (!isoDate) return '-';
+    return new Date(isoDate).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+  };
+
+  const createTabUrl = (tab: string) => {
+    const params = new URLSearchParams();
+    params.set('tab', tab);
+    if (searchQuery) params.set('q', searchQuery);
+    return `/admin/layanan?${params.toString()}`;
   };
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-10 pb-20 transition-colors duration-300">
+      
       <Link href="/admin" className="text-sm font-bold text-rose-600 dark:text-rose-400 hover:underline mb-6 inline-block transition-colors">
         &larr; Kembali ke Pusat Kendali
       </Link>
 
-      <div className="mb-10">
-        <h1 className="text-3xl font-extrabold text-slate-800 dark:text-slate-100 tracking-tight transition-colors">Manajemen Layanan & K3</h1>
-        <p className="text-slate-500 dark:text-slate-400 mt-2 transition-colors">Pusat persetujuan administrasi lembur dan pelaporan keselamatan.</p>
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-8 gap-4">
+        <div>
+          <h1 className="text-3xl font-extrabold text-slate-800 dark:text-slate-100 tracking-tight transition-colors">
+            Manajemen Layanan & K3
+          </h1>
+          <p className="text-slate-500 dark:text-slate-400 mt-1 transition-colors">
+            Pusat persetujuan perizinan lembur, perpanjangan riset, bebas lab, dan pelaporan insiden keselamatan.
+          </p>
+        </div>
       </div>
 
-      {/* SEKSI LAPORAN INSIDEN K3 */}
-      <section className="mb-12">
-        <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100 mb-6 flex items-center gap-2 transition-colors">
-          <span className="w-2 h-7 bg-red-600 dark:bg-red-500 rounded-full animate-pulse"></span>
-          Pemantauan Insiden K3
-        </h2>
+      {/* TAB BAR & PENCARIAN */}
+      <div className="bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800 mb-8 shadow-sm flex flex-col md:flex-row justify-between items-center gap-4">
+        <div className="flex items-center gap-2 bg-slate-100 dark:bg-slate-800/80 p-1.5 rounded-2xl w-full md:w-auto">
+          <Link
+            href={createTabUrl('antrean')}
+            className={`flex-1 md:flex-initial px-5 py-2 rounded-xl text-xs font-black transition-all text-center ${
+              activeTab === 'antrean'
+                ? 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 shadow-sm'
+                : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+            }`}
+          >
+            ⚡ Menunggu Persetujuan
+          </Link>
+          <Link
+            href={createTabUrl('arsip')}
+            className={`flex-1 md:flex-initial px-5 py-2 rounded-xl text-xs font-black transition-all text-center ${
+              activeTab === 'arsip'
+                ? 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 shadow-sm'
+                : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+            }`}
+          >
+            📂 Arsip & Riwayat
+          </Link>
+        </div>
 
-        {laporanK3 && laporanK3.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {laporanK3.map((req: any) => (
-              <div key={req.id} className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm relative overflow-hidden flex flex-col hover:shadow-md dark:hover:border-red-900/50 transition-all duration-300">
-                <div className="absolute top-0 left-0 w-full h-1 bg-red-500 dark:bg-red-600"></div>
-                
-                <div className="flex justify-between items-start mb-3 mt-1">
-                  <div>
-                    <h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm transition-colors">{req.jenis_insiden}</h3>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 transition-colors">Pelapor: <span className="font-semibold text-slate-700 dark:text-slate-300">{req.profiles?.nama_lengkap}</span></p>
-                  </div>
-                  
-                  <span className="text-[9px] font-bold px-2 py-1 rounded-md uppercase tracking-wider border bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400 border-amber-100 dark:border-amber-900/50 transition-colors">
-                    {req.status_laporan}
-                  </span>
-                </div>
+        <form method="GET" action="/admin/layanan" className="flex items-center gap-2 w-full md:w-auto">
+          <input type="hidden" name="tab" value={activeTab} />
+          <input 
+            type="text" 
+            name="q" 
+            placeholder="Cari periset / instansi..." 
+            defaultValue={searchQuery}
+            className="w-full md:w-60 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-semibold outline-none focus:ring-2 focus:ring-rose-500 text-slate-800 dark:text-slate-100"
+          />
+          <button type="submit" className="bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white px-4 py-2 rounded-xl text-xs font-bold transition-colors">
+            Cari
+          </button>
+        </form>
+      </div>
 
-                <div className="flex flex-col gap-1 text-[11px] text-slate-600 dark:text-slate-400 mb-4 bg-slate-50 dark:bg-slate-800/50 p-2.5 rounded-lg border border-slate-100 dark:border-slate-700/50 transition-colors">
-                  <div className="flex justify-between items-center">
-                    <span>📅 {formatTgl(req.waktu_kejadian)}</span>
-                    <span>⏰ {formatJam(req.waktu_kejadian)} WIB</span>
-                  </div>
-                  <div className="text-red-600 dark:text-red-400 font-medium mt-0.5 truncate transition-colors">
-                    📍 {req.lokasi_kejadian}
-                  </div>
-                </div>
+      {/* ========================================================================= */}
+      {/* KONDISI 1: JIKA TAB "MENUNGGU PERSETUJUAN" (KARTU GRID ANTREAN) */}
+      {/* ========================================================================= */}
+      {activeTab === 'antrean' ? (
+        <div className="space-y-12">
+          
+          {/* SEKSI K3 */}
+          <section>
+            <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100 mb-6 flex items-center gap-2">
+              <span className="w-2 h-7 bg-red-600 rounded-full animate-pulse"></span>
+              Insiden K3 Menunggu Tindakan ({laporanK3.length})
+            </h2>
 
-                <div className="text-xs text-slate-700 dark:text-slate-300 mb-4 flex-grow space-y-2.5 transition-colors">
-                  <div>
-                    <span className="font-bold text-slate-800 dark:text-slate-100 transition-colors">Kronologi: </span>
-                    <span className="leading-relaxed">{req.deskripsi}</span>
-                  </div>
-                  {req.tindakan_sementara && (
-                    <div>
-                      <span className="font-bold text-slate-800 dark:text-slate-100 transition-colors">Tindakan: </span>
-                      <span className="leading-relaxed">{req.tindakan_sementara}</span>
-                    </div>
-                  )}
-                </div>
-
-                <div className="mt-auto pt-4 border-t border-slate-100 dark:border-slate-800 transition-colors">
-                  <div className="grid grid-cols-2 gap-2 mb-2">
-                    {req.foto_insiden ? (
-                      <a 
-                        href={req.foto_insiden} 
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex justify-center items-center gap-1.5 text-[11px] font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/30 py-2 rounded-lg border border-blue-100 dark:border-blue-900/50 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors"
-                      >
-                        📸 Lihat Foto
-                      </a>
-                    ) : (
-                      <div className="flex justify-center items-center gap-1.5 text-[11px] font-medium text-slate-400 dark:text-slate-500 bg-slate-50 dark:bg-slate-800 py-2 rounded-lg border border-slate-100 dark:border-slate-700 cursor-not-allowed transition-colors">
-                        🚫 Tanpa Foto
+            {laporanK3.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                {laporanK3.map((req: any) => (
+                  <div key={req.id} className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm relative flex flex-col">
+                    <div className="absolute top-0 left-0 w-full h-1 bg-red-500"></div>
+                    <div className="flex justify-between items-start mb-3">
+                      <div>
+                        <h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm">{req.jenis_insiden}</h3>
+                        <p className="text-[11px] text-slate-500 mt-0.5">Pelapor: <strong>{req.profiles?.nama_lengkap}</strong></p>
                       </div>
-                    )}
-                    
-                    <a 
-                      href={`https://wa.me/${(req.profiles?.no_hp?.replace(/[^0-9]/g, '') || '').replace(/^0/, '62')}?text=Halo%20${req.profiles?.nama_lengkap},%20terkait%20laporan%20K3%20Anda...`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex justify-center items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 py-2 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
-                    >
-                      💬 Chat WA
-                    </a>
-                  </div>
-                  
-                  <K3ActionButtons id={req.id} statusSaatIni={req.status_laporan} />
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="bg-white dark:bg-slate-900 p-10 rounded-3xl border border-dashed border-slate-200 dark:border-slate-800 text-center transition-colors duration-300">
-            <span className="text-4xl block mb-3 opacity-30">🛡️</span>
-            <p className="text-slate-500 dark:text-slate-400 font-medium transition-colors">Laboratorium aman. Tidak ada laporan insiden K3 terbaru.</p>
-          </div>
-        )}
-      </section>
-
-      {/* SEKSI PERSETUJUAN LEMBUR */}
-      <section className="mb-12">
-        <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100 mb-6 flex items-center gap-2 transition-colors">
-          <span className="w-2 h-7 bg-amber-500 dark:bg-amber-600 rounded-full"></span>
-          Menunggu Izin Akses Lembur
-        </h2>
-
-        {ajuanLembur && ajuanLembur.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {ajuanLembur.map((req: any) => (
-              <div key={req.id} className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-amber-200 dark:border-amber-900/50 shadow-sm relative overflow-hidden flex flex-col transition-colors duration-300">
-                <div className="absolute top-0 left-0 w-full h-1.5 bg-amber-500 dark:bg-amber-600 transition-colors"></div>
-                
-                <div className="flex justify-between items-start mb-4">
-                  <div>
-                    <h3 className="font-bold text-slate-800 dark:text-slate-100 transition-colors">{req.profiles?.nama_lengkap}</h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 transition-colors">{req.profiles?.instansi}</p>
-                  </div>
-                  <span className={`text-[9px] font-black px-2 py-1 rounded uppercase tracking-wider transition-colors ${
-                    req.profiles?.tipe_user?.toLowerCase().includes('internal') 
-                      ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400' 
-                      : 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400'
-                  }`}>
-                    {req.profiles?.tipe_user?.toLowerCase().includes('internal') ? 'Internal' : 'Eksternal'}
-                  </span>
-                </div>
-
-                <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-100 dark:border-slate-700/50 text-sm mb-4 transition-colors">
-                  <p className="text-slate-700 dark:text-slate-300 mb-1 transition-colors">
-                    📅 <strong>{formatTgl(req.tanggal_lembur)}</strong>
-                  </p>
-                  <p className="text-amber-700 dark:text-amber-400 font-bold transition-colors">
-                    ⏰ {req.waktu_mulai.slice(0,5)} - {req.waktu_selesai.slice(0,5)} WIB
-                  </p>
-                </div>
-
-                <div className="text-xs text-slate-600 dark:text-slate-400 mb-6 flex-grow transition-colors">
-                  <p className="font-bold text-slate-500 dark:text-slate-400 mb-1 transition-colors">Tujuan / Alasan:</p>
-                  <p className="italic bg-white dark:bg-slate-950 border border-slate-100 dark:border-slate-800 p-2 rounded-lg transition-colors">"{req.tujuan_lembur}"</p>
-                </div>
-
-                {/* LOGIKA PERAN UNTUK TOMBOL LEMBUR */}
-                <div className="mt-auto">
-                  {userRole === 'superadmin' ? (
-                    <LemburActionButtons id={req.id} peran="admin" />
-                  ) : (
-                    <div className="text-center bg-slate-50 dark:bg-slate-800 p-3 rounded-xl border border-slate-100 dark:border-slate-700">
-                      <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest flex items-center justify-center gap-1">
-                        🔒 Khusus Superadmin
+                      <span className="text-[9px] font-bold px-2 py-1 rounded bg-amber-50 text-amber-600 border border-amber-200">
+                        {req.status_laporan}
                       </span>
                     </div>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="bg-white dark:bg-slate-900 p-10 rounded-3xl border border-dashed border-slate-200 dark:border-slate-800 text-center transition-colors duration-300">
-            <span className="text-4xl block mb-3 opacity-30">🌙</span>
-            <p className="text-slate-500 dark:text-slate-400 font-medium transition-colors">Tidak ada pengajuan lembur yang menunggu persetujuan Anda.</p>
-          </div>
-        )}
-      </section>
 
-      {/* SEKSI PERSETUJUAN PERPANJANGAN RISET */}
-      <section className="mb-12">
-        <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100 mb-6 flex items-center gap-2 transition-colors">
-          <span className="w-2 h-7 bg-orange-500 dark:bg-orange-600 rounded-full"></span>
-          Menunggu Izin Perpanjangan Riset
-        </h2>
+                    <div className="text-[11px] text-slate-600 dark:text-slate-400 mb-3 bg-slate-50 dark:bg-slate-800/50 p-2 rounded-lg">
+                      📍 {req.lokasi_kejadian} • 📅 {formatTgl(req.waktu_kejadian)}
+                    </div>
 
-        {ajuanPerpanjangan && ajuanPerpanjangan.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {ajuanPerpanjangan.map((req: any) => (
-              <div key={req.id} className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-orange-200 dark:border-orange-900/50 shadow-sm relative overflow-hidden flex flex-col transition-colors duration-300">
-                <div className="absolute top-0 left-0 w-full h-1.5 bg-orange-500 dark:bg-orange-600 transition-colors"></div>
+                    <p className="text-xs text-slate-700 dark:text-slate-300 mb-4 line-clamp-3 italic">"{req.deskripsi}"</p>
 
-                <div className="flex justify-between items-start mb-4">
-                  <div>
-                    <h3 className="font-bold text-slate-800 dark:text-slate-100 transition-colors">{req.profiles?.nama_lengkap}</h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 transition-colors">{req.profiles?.instansi}</p>
+                    <div className="mt-auto pt-3 border-t border-slate-100 dark:border-slate-800">
+                      <K3ActionButtons id={req.id} statusSaatIni={req.status_laporan} />
+                    </div>
                   </div>
-                  <span className="text-[9px] font-black px-2 py-1 rounded uppercase tracking-wider bg-orange-50 dark:bg-orange-900/30 text-orange-600 dark:text-orange-400 transition-colors">
-                    Perpanjangan
-                  </span>
-                </div>
-
-                <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-100 dark:border-slate-700/50 text-xs mb-4 space-y-1 transition-colors">
-                  <p className="text-slate-500 dark:text-slate-400 line-through transition-colors">Batas Lama: {formatTgl(req.tanggal_berakhir_lama)}</p>
-                  <p className="text-orange-700 dark:text-orange-400 font-bold transition-colors">Batas Baru: {formatTgl(req.tanggal_berakhir_baru)}</p>
-                </div>
-
-                <div className="text-xs text-slate-600 dark:text-slate-400 mb-6 flex-grow space-y-3 transition-colors">
-                  <div>
-                    <p className="font-bold text-slate-500 dark:text-slate-400 mb-1 transition-colors">Alasan Keterlambatan:</p>
-                    <p className="italic bg-white dark:bg-slate-950 border border-slate-100 dark:border-slate-800 p-2 rounded-lg transition-colors">"{req.alasan_perpanjangan}"</p>
-                  </div>
-                  <div>
-                    <p className="font-bold text-slate-500 dark:text-slate-400 mb-1 transition-colors">Target Capaian Tambahan:</p>
-                    <p className="italic bg-white dark:bg-slate-950 border border-slate-100 dark:border-slate-800 p-2 rounded-lg transition-colors">"{req.target_capaian}"</p>
-                  </div>
-                </div>
-
-                <div className="mt-auto">
-                  <PerpanjanganActionButtons id={req.id} peran="admin" />
-                </div>
+                ))}
               </div>
-            ))}
-          </div>
-        ) : (
-          <div className="bg-white dark:bg-slate-900 p-10 rounded-3xl border border-dashed border-slate-200 dark:border-slate-800 text-center transition-colors duration-300">
-            <p className="text-slate-500 dark:text-slate-400 font-medium transition-colors">Tidak ada pengajuan perpanjangan riset.</p>
-          </div>
-        )}
-      </section>
-
-      {/* SEKSI PERSETUJUAN BEBAS LAB */}
-      <section>
-        <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100 mb-6 flex items-center gap-2 transition-colors">
-          <span className="w-2 h-7 bg-emerald-500 dark:bg-emerald-600 rounded-full"></span>
-          Menunggu Verifikasi Bebas Lab
-        </h2>
-
-        {ajuanBebasLab && ajuanBebasLab.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {ajuanBebasLab.map((req: any) => (
-              <div key={req.id} className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-emerald-200 dark:border-emerald-900/50 shadow-sm relative overflow-hidden transition-colors duration-300">
-                <div className="absolute top-0 left-0 w-full h-1.5 bg-emerald-500 dark:bg-emerald-600 transition-colors"></div>
-                <h3 className="font-bold text-slate-800 dark:text-slate-100 transition-colors">{req.profiles?.nama_lengkap}</h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mb-4 transition-colors">{req.profiles?.instansi}</p>
-                <div className="text-[11px] text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl mb-4 transition-colors">
-                  <p className="font-bold mb-1">Pernyataan Periset:</p>
-                  <p>• Sudah membersihkan lab</p>
-                  <p>• Sudah mengembalikan alat</p>
-                  <p>• Sudah menyerahkan data</p>
-                </div>
-                <BebasLabActionButtons id={req.id} peran="admin" />
+            ) : (
+              <div className="bg-white dark:bg-slate-900 p-8 rounded-3xl border border-dashed border-slate-200 dark:border-slate-800 text-center text-slate-400 text-sm">
+                Laboratorium aman. Tidak ada insiden K3 menggantung.
               </div>
-            ))}
+            )}
+          </section>
+
+          {/* SEKSI LEMBUR */}
+          <section>
+            <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100 mb-6 flex items-center gap-2">
+              <span className="w-2 h-7 bg-amber-500 rounded-full"></span>
+              Ajuan Lembur Menunggu Persetujuan ({ajuanLembur.length})
+            </h2>
+
+            {ajuanLembur.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {ajuanLembur.map((req: any) => (
+                  <div key={req.id} className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-amber-200 dark:border-amber-900/50 shadow-sm relative flex flex-col">
+                    <div className="absolute top-0 left-0 w-full h-1.5 bg-amber-500"></div>
+                    <h3 className="font-bold text-slate-800 dark:text-slate-100">{req.profiles?.nama_lengkap}</h3>
+                    <p className="text-xs text-slate-500 mb-3">{req.profiles?.instansi}</p>
+                    <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl text-xs mb-3">
+                      📅 {formatTgl(req.tanggal_lembur)} • ⏰ {req.waktu_mulai?.slice(0,5)} - {req.waktu_selesai?.slice(0,5)} WIB
+                    </div>
+                    <p className="text-xs text-slate-600 dark:text-slate-400 mb-4 italic">"{req.tujuan_lembur}"</p>
+                    <div className="mt-auto">
+                      {userRole === 'superadmin' ? (
+                        <LemburActionButtons id={req.id} peran="admin" />
+                      ) : (
+                        <span className="text-[10px] text-slate-400 font-bold block text-center">🔒 Khusus Superadmin</span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="bg-white dark:bg-slate-900 p-8 rounded-3xl border border-dashed border-slate-200 dark:border-slate-800 text-center text-slate-400 text-sm">
+                Tidak ada pengajuan lembur yang menggantung.
+              </div>
+            )}
+          </section>
+
+          {/* SEKSI PERPANJANGAN */}
+          <section>
+            <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100 mb-6 flex items-center gap-2">
+              <span className="w-2 h-7 bg-orange-500 rounded-full"></span>
+              Perpanjangan Riset Menunggu Persetujuan ({ajuanPerpanjangan.length})
+            </h2>
+
+            {ajuanPerpanjangan.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {ajuanPerpanjangan.map((req: any) => (
+                  <div key={req.id} className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-orange-200 dark:border-orange-900/50 shadow-sm relative flex flex-col">
+                    <div className="absolute top-0 left-0 w-full h-1.5 bg-orange-500"></div>
+                    <h3 className="font-bold text-slate-800 dark:text-slate-100">{req.profiles?.nama_lengkap}</h3>
+                    <p className="text-xs text-slate-500 mb-3">{req.profiles?.instansi}</p>
+                    <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl text-xs mb-3">
+                      Batas Baru: <strong className="text-orange-600">{formatTgl(req.tanggal_berakhir_baru)}</strong>
+                    </div>
+                    <p className="text-xs text-slate-600 dark:text-slate-400 mb-4 italic">"{req.alasan_perpanjangan}"</p>
+                    <div className="mt-auto">
+                      <PerpanjanganActionButtons id={req.id} peran="admin" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="bg-white dark:bg-slate-900 p-8 rounded-3xl border border-dashed border-slate-200 dark:border-slate-800 text-center text-slate-400 text-sm">
+                Tidak ada pengajuan perpanjangan riset.
+              </div>
+            )}
+          </section>
+
+          {/* SEKSI BEBAS LAB */}
+          <section>
+            <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100 mb-6 flex items-center gap-2">
+              <span className="w-2 h-7 bg-emerald-500 rounded-full"></span>
+              Verifikasi Bebas Lab Menunggu Approval ({ajuanBebasLab.length})
+            </h2>
+
+            {ajuanBebasLab.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {ajuanBebasLab.map((req: any) => (
+                  <div key={req.id} className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-emerald-200 dark:border-emerald-900/50 shadow-sm flex flex-col">
+                    <h3 className="font-bold text-slate-800 dark:text-slate-100">{req.profiles?.nama_lengkap}</h3>
+                    <p className="text-xs text-slate-500 mb-4">{req.profiles?.instansi}</p>
+                    <BebasLabActionButtons id={req.id} peran="admin" />
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="bg-white dark:bg-slate-900 p-8 rounded-3xl border border-dashed border-slate-200 dark:border-slate-800 text-center text-slate-400 text-sm">
+                Belum ada pengajuan bebas lab.
+              </div>
+            )}
+          </section>
+
+        </div>
+      ) : (
+
+        /* ========================================================================= */
+        /* KONDISI 2: JIKA TAB "ARSIP & RIWAYAT" (DITAMPILKAN DALAM TABEL RINGKAS) */
+        /* ========================================================================= */
+        <div className="space-y-10">
+          
+          {/* TABEL ARSIP K3 */}
+          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
+            <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center bg-slate-50/50 dark:bg-slate-800/30">
+              <h3 className="font-extrabold text-slate-800 dark:text-slate-100 text-sm flex items-center gap-2">
+                <span>🛡️</span> Arsip Pelaporan Insiden K3
+              </h3>
+              <span className="text-xs font-bold text-slate-500">{laporanK3.length} Rekaman</span>
+            </div>
+            
+            {laporanK3.length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 text-slate-400 uppercase font-bold">
+                    <tr>
+                      <th className="p-4">Tanggal</th>
+                      <th className="p-4">Pelapor</th>
+                      <th className="p-4">Jenis Insiden</th>
+                      <th className="p-4">Lokasi</th>
+                      <th className="p-4">Status</th>
+                      <th className="p-4 text-center">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {laporanK3.map((item) => (
+                      <tr key={item.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
+                        <td className="p-4 font-bold text-slate-700 dark:text-slate-300">{formatTgl(item.waktu_kejadian)}</td>
+                        <td className="p-4 font-medium text-slate-800 dark:text-slate-200">{item.profiles?.nama_lengkap}</td>
+                        <td className="p-4 text-slate-700 dark:text-slate-300 font-semibold">{item.jenis_insiden}</td>
+                        <td className="p-4 text-red-600 dark:text-red-400 font-medium">📍 {item.lokasi_kejadian}</td>
+                        <td className="p-4">
+                          <span className="px-2.5 py-1 rounded-md font-bold text-[10px] bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
+                            {item.status_laporan}
+                          </span>
+                        </td>
+                        <td className="p-4 text-center">
+                          <DetailLayananModal type="k3" item={item} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="p-8 text-center text-slate-400 text-xs">Tidak ada riwayat insiden K3.</p>
+            )}
           </div>
-        ) : (
-          <div className="bg-white dark:bg-slate-900 p-10 rounded-3xl border border-dashed border-slate-200 dark:border-slate-800 text-center text-slate-400 dark:text-slate-500 transition-colors duration-300">
-            Belum ada pengajuan bebas lab.
+
+          {/* TABEL ARSIP LEMBUR */}
+          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
+            <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center bg-slate-50/50 dark:bg-slate-800/30">
+              <h3 className="font-extrabold text-slate-800 dark:text-slate-100 text-sm flex items-center gap-2">
+                <span>🌙</span> Arsip Perizinan Akses Lembur
+              </h3>
+              <span className="text-xs font-bold text-slate-500">{ajuanLembur.length} Rekaman</span>
+            </div>
+
+            {ajuanLembur.length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 text-slate-400 uppercase font-bold">
+                    <tr>
+                      <th className="p-4">Tanggal Lembur</th>
+                      <th className="p-4">Periset</th>
+                      <th className="p-4">Instansi</th>
+                      <th className="p-4">Waktu Akses</th>
+                      <th className="p-4">Persetujuan</th>
+                      <th className="p-4 text-center">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {ajuanLembur.map((item) => (
+                      <tr key={item.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
+                        <td className="p-4 font-bold text-slate-700 dark:text-slate-300">{formatTgl(item.tanggal_lembur)}</td>
+                        <td className="p-4 font-medium text-slate-800 dark:text-slate-200">{item.profiles?.nama_lengkap}</td>
+                        <td className="p-4 text-slate-500">{item.profiles?.instansi}</td>
+                        <td className="p-4 text-amber-700 dark:text-amber-400 font-bold">{item.waktu_mulai?.slice(0,5)} - {item.waktu_selesai?.slice(0,5)} WIB</td>
+                        <td className="p-4">
+                          <span className={`px-2.5 py-1 rounded-md font-bold text-[10px] border ${
+                            item.persetujuan_admin === 'Disetujui' 
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200' 
+                              : 'bg-rose-50 text-rose-700 border-rose-200'
+                          }`}>
+                            {item.persetujuan_admin}
+                          </span>
+                        </td>
+                        <td className="p-4 text-center">
+                          <DetailLayananModal type="lembur" item={item} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="p-8 text-center text-slate-400 text-xs">Tidak ada riwayat perizinan lembur.</p>
+            )}
           </div>
-        )}
-      </section>
+
+          {/* TABEL ARSIP PERPANJANGAN */}
+          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
+            <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center bg-slate-50/50 dark:bg-slate-800/30">
+              <h3 className="font-extrabold text-slate-800 dark:text-slate-100 text-sm flex items-center gap-2">
+                <span>⏳</span> Arsip Perpanjangan Masa Riset
+              </h3>
+              <span className="text-xs font-bold text-slate-500">{ajuanPerpanjangan.length} Rekaman</span>
+            </div>
+
+            {ajuanPerpanjangan.length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 text-slate-400 uppercase font-bold">
+                    <tr>
+                      <th className="p-4">Periset</th>
+                      <th className="p-4">Instansi</th>
+                      <th className="p-4">Batas Akhir Baru</th>
+                      <th className="p-4">Status Admin</th>
+                      <th className="p-4 text-center">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {ajuanPerpanjangan.map((item) => (
+                      <tr key={item.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
+                        <td className="p-4 font-medium text-slate-800 dark:text-slate-200">{item.profiles?.nama_lengkap}</td>
+                        <td className="p-4 text-slate-500">{item.profiles?.instansi}</td>
+                        <td className="p-4 font-bold text-orange-600 dark:text-orange-400">{formatTgl(item.tanggal_berakhir_baru)}</td>
+                        <td className="p-4">
+                          <span className={`px-2.5 py-1 rounded-md font-bold text-[10px] border ${
+                            item.persetujuan_admin === 'Disetujui' 
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200' 
+                              : 'bg-rose-50 text-rose-700 border-rose-200'
+                          }`}>
+                            {item.persetujuan_admin}
+                          </span>
+                        </td>
+                        <td className="p-4 text-center">
+                          <DetailLayananModal type="perpanjangan" item={item} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="p-8 text-center text-slate-400 text-xs">Tidak ada riwayat perpanjangan riset.</p>
+            )}
+          </div>
+
+          {/* TABEL ARSIP BEBAS LAB */}
+          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
+            <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center bg-slate-50/50 dark:bg-slate-800/30">
+              <h3 className="font-extrabold text-slate-800 dark:text-slate-100 text-sm flex items-center gap-2">
+                <span>🎓</span> Arsip Surat Bebas Lab
+              </h3>
+              <span className="text-xs font-bold text-slate-500">{ajuanBebasLab.length} Rekaman</span>
+            </div>
+
+            {ajuanBebasLab.length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 text-slate-400 uppercase font-bold">
+                    <tr>
+                      <th className="p-4">Periset</th>
+                      <th className="p-4">Instansi</th>
+                      <th className="p-4">Status Admin</th>
+                      <th className="p-4 text-center">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {ajuanBebasLab.map((item) => (
+                      <tr key={item.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
+                        <td className="p-4 font-medium text-slate-800 dark:text-slate-200">{item.profiles?.nama_lengkap}</td>
+                        <td className="p-4 text-slate-500">{item.profiles?.instansi}</td>
+                        <td className="p-4">
+                          <span className={`px-2.5 py-1 rounded-md font-bold text-[10px] border ${
+                            item.persetujuan_admin === 'Disetujui' 
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200' 
+                              : 'bg-rose-50 text-rose-700 border-rose-200'
+                          }`}>
+                            {item.persetujuan_admin}
+                          </span>
+                        </td>
+                        <td className="p-4 text-center">
+                          <DetailLayananModal type="bebas_lab" item={item} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="p-8 text-center text-slate-400 text-xs">Tidak ada riwayat verifikasi bebas lab.</p>
+            )}
+          </div>
+
+        </div>
+      )}
+
     </div>
   );
 }

@@ -15,6 +15,7 @@ import PanelPermintaanDanArsip from './PanelPermintaanDanArsip';
 import EditProfileModal from './EditProfileModal';
 import TambahStokProyekMenu from './TambahStokProyekMenu';
 import PushNotificationToggle from './PushNotificationToggle';
+import PushNotificationModal from './PushNotificationModal';
 
 export const dynamic = 'force-dynamic';
 
@@ -108,6 +109,9 @@ export default async function DashboardPage() {
   return (
     <div className="max-w-7xl mx-auto px-4 py-10 pb-20 transition-colors duration-300 overflow-x-hidden md:overflow-visible">
   
+  {/* MODAL PENGINGAT NOTIFIKASI PWA (Client Component) */}
+      <PushNotificationModal />
+      
   {/* HEADER PROFIL */}
   <div className={`rounded-3xl p-6 sm:p-8 border shadow-sm mb-10 flex flex-col md:flex-row justify-between items-center gap-6 relative transition-colors duration-300 ${isInternal ? 'bg-emerald-900 dark:bg-emerald-950 border-emerald-800 dark:border-emerald-900' : 'bg-blue-900 dark:bg-blue-950 border-blue-800 dark:border-blue-900'}`}>
     

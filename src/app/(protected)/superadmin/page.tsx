@@ -239,13 +239,12 @@ export default async function SuperadminPage(props: {
         
         {/* ACTION BUTTONS (DESAIN MOBILE/PC RESPONSIVE) */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full lg:w-auto">
+          
           <Link 
-            href="/superadmin/analitik" 
-            className="bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 text-white px-4 py-2.5 rounded-xl text-xs font-bold shadow-sm hover:shadow transition flex items-center justify-center gap-2"
+            href="/dashboard" 
+            className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center gap-2 shadow-sm"
           >
-            <span>📊</span>
-            <span>Analitik Mendalam</span>
-            <span>&rarr;</span>
+            <span>🔬</span> Ke Dasbor Periset &rarr;
           </Link>
 
           <Link 

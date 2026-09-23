@@ -187,27 +187,44 @@ export async function submitLembur(formData: FormData) {
     .eq('id', user.id)
     .single();
 
+  // 2. Tangkap Data Form Standard & JSON String
+  const judul_penelitian = formData.get('judul_penelitian') as string;
   const tanggal_lembur = formData.get('tanggal_lembur') as string;
   const waktu_mulai = formData.get('waktu_mulai') as string;
   const waktu_selesai = formData.get('waktu_selesai') as string;
   const tujuan_lembur = formData.get('tujuan_lembur') as string;
 
-  if (!tanggal_lembur || !waktu_mulai || !waktu_selesai || !tujuan_lembur) {
-    return { success: false, message: 'Harap lengkapi seluruh formulir pengajuan.' };
+  const rawMahasiswa = formData.get('daftar_mahasiswa') as string;
+  const rawPendamping = formData.get('daftar_pendamping') as string;
+  const rawLab = formData.get('daftar_lab') as string;
+
+  // Parsing JSON Array
+  const daftar_mahasiswa = rawMahasiswa ? JSON.parse(rawMahasiswa) : [];
+  const daftar_pendamping = rawPendamping ? JSON.parse(rawPendamping) : [];
+  const daftar_lab: string[] = rawLab ? JSON.parse(rawLab) : [];
+
+  // Validasi Kelengkapan Data
+  if (!tanggal_lembur || !waktu_mulai || !waktu_selesai || !tujuan_lembur || daftar_lab.length === 0) {
+    return { success: false, message: 'Harap lengkapi tanggal, jam, alasan lembur, dan minimal 1 laboratorium.' };
   }
 
   const isEksternal = profile?.tipe_user?.toLowerCase().includes('eksternal');
   const persetujuanHost = isEksternal ? 'Menunggu' : 'Tidak Perlu';
 
-  // 2. Simpan ke Tabel Pengajuan Lembur
+  // 3. Simpan ke Tabel Pengajuan Lembur
   const { data: lemburBaru, error } = await supabase
     .from('pengajuan_lembur')
     .insert([{
       user_id: user.id,
+      host_id: profile?.host_id || null,
+      judul_penelitian,
       tanggal_lembur,
       waktu_mulai,
       waktu_selesai,
       tujuan_lembur,
+      daftar_mahasiswa,
+      daftar_pendamping,
+      daftar_lab,
       persetujuan_host: persetujuanHost,
       persetujuan_admin: 'Menunggu',
       status_pengajuan: 'Menunggu Persetujuan'
@@ -219,7 +236,7 @@ export async function submitLembur(formData: FormData) {
     return { success: false, message: `Gagal mengajukan lembur: ${error.message}` };
   }
 
-  // 3. Format Tanggal Ramah Pembaca
+  // 4. Format Tanggal & Rincian Teks untuk Notifikasi
   const tglFormatted = new Date(tanggal_lembur).toLocaleDateString('id-ID', {
     weekday: 'long',
     day: 'numeric',
@@ -227,25 +244,44 @@ export async function submitLembur(formData: FormData) {
     year: 'numeric'
   });
 
-  // 4. Susun Pesan WA Pengajuan Baru (Untuk Grup Pengelola)
+  const teksLab = daftar_lab.map((l, i) => `${i + 1}. ${l}`).join('\n');
+  
+  const teksMahasiswa = daftar_mahasiswa.length > 0
+    ? daftar_mahasiswa.map((m: any, i: number) => `   ${i + 1}. ${m.nama} (${m.nim || 'NIM -'}) - WA: ${m.no_hp || '-'}`).join('\n')
+    : '   - Tidak ada mahasiswa pendamping';
+
+  const teksPendamping = daftar_pendamping.length > 0
+    ? daftar_pendamping.map((p: any, i: number) => `   ${i + 1}. ${p.nama} (${p.nip || 'NIP -'}) - WA: ${p.no_hp || '-'}`).join('\n')
+    : '   - Mandiri oleh Sivitas/Pembimbing BRIN';
+
+  // 5. Susun Pesan WA Pengajuan Baru (F-BRIN-02-02)
   const pesanWAPengelola = 
-`📢 *AJUAN BARU: IZIN AKSES LEMBUR LAB*
-Laboratorium PRTPP BRIN Gunungkidul
+`📢 *AJUAN BARU: IZIN LEMBUR LAB (F-BRIN-02-02)*
+Pusat Riset Teknologi dan Proses Pangan BRIN
 
-*Detail Pemohon:*
-👤 *Nama:* ${profile?.nama_lengkap || 'Periset'}
-🏢 *Afiliasi:* ${profile?.asal_kelris || profile?.instansi || 'PRTPP BRIN'} (${profile?.tipe_user || '-'})
-📞 *Kontak:* ${profile?.no_hp || '-'}
+👤 *Pembimbing/Sivitas BRIN:* ${profile?.nama_lengkap || 'Periset'}
+🏢 *Satuan Kerja/Afiliasi:* ${profile?.asal_kelris || profile?.instansi || 'PRTPP BRIN'} (${profile?.tipe_user || '-'})
+📞 *No. WhatsApp:* ${profile?.no_hp || '-'}
+🔬 *Judul Penelitian:* ${judul_penelitian || '-'}
 
-*Rencana Lembur:*
 📅 *Hari/Tanggal:* ${tglFormatted}
-⏰ *Waktu:* ${waktu_mulai} - ${waktu_selesai} WIB
-📝 *Kegiatan/Tujuan:*
+⏰ *Pukul:* ${waktu_mulai} - ${waktu_selesai} WIB
+
+🧪 *Laboratorium yang Dipakai:*
+${teksLab}
+
+👥 *Mahasiswa yang Mengikuti:*
+${teksMahasiswa}
+
+🛡️ *Pendamping Pengelola Lab:*
+${teksPendamping}
+
+📝 *Alasan Lembur:*
 "${tujuan_lembur}"
 
 _Menunggu verifikasi dan persetujuan melalui Portal ORPPLabGK._`;
 
-  // 5. Eksekusi Broadcast HANYA ke Grup Pengelola
+  // 6. Eksekusi Broadcast ke Grup Pengelola via Fonnte
   try {
     const targetGrupPengelola = process.env.FONNTE_GROUP_ID_PENGELOLA;
     if (targetGrupPengelola) {
@@ -258,11 +294,11 @@ _Menunggu verifikasi dan persetujuan melalui Portal ORPPLabGK._`;
     console.error('Gagal mengirim broadcast pengelola via Fonnte:', fonnteErr);
   }
 
-  // 6. Push Notifikasi Web ke Admin Dashboard
+  // 7. Push Notifikasi Web ke Admin Dashboard
   try {
     await kirimNotifikasiAdmin(
-      'Pengajuan Lembur Masuk ⏰',
-      `${profile?.nama_lengkap || 'Periset'} mengajukan izin lembur untuk ${tglFormatted}.`,
+      'Pengajuan Lembur (F-BRIN-02-02) ⏰',
+      `${profile?.nama_lengkap || 'Periset'} mengajukan izin lembur lab untuk ${tglFormatted}.`,
       '/admin/lembur'
     );
   } catch (err) {

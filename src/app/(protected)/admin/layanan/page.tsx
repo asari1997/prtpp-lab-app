@@ -38,9 +38,9 @@ export default async function AdminLayananPage(props: {
     .order('waktu_kejadian', { ascending: false });
 
   let queryLembur = supabase
-    .from('pengajuan_lembur')
-    .select('*, profiles!user_id(nama_lengkap, instansi, tipe_user)')
-    .order('tanggal_lembur', { ascending: false });
+  .from('pengajuan_lembur')
+  .select('*, profiles!user_id(nama_lengkap, instansi, tipe_user, nip, nim_nik, no_hp, asal_kelris)')
+  .order('tanggal_lembur', { ascending: false });
 
   let queryPerpanjangan = supabase
     .from('pengajuan_perpanjangan')

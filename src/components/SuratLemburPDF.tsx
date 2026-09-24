@@ -9,6 +9,7 @@ interface Props {
     nama_pemohon: string;
     nip_pemohon?: string;
     no_hp_pemohon?: string;
+    tipe_user?: string;
     satuan_kerja?: string;
     judul_penelitian?: string;
     tanggal_lembur: string;
@@ -26,6 +27,10 @@ interface Props {
 }
 
 export default function SuratLemburPDF({ idPengajuan, data }: Props) {
+  // Cek apakah pemohon merupakan user eksternal
+  const isEksternal = data.tipe_user?.toLowerCase().includes('eksternal');
+  const labelIdentitas = isEksternal ? 'NIM / NIK' : 'NIP';
+
   const [isGenerating, setIsGenerating] = useState(false);
   const [qrImageUrl, setQrImageUrl] = useState<string>('');
 
@@ -106,7 +111,8 @@ export default function SuratLemburPDF({ idPengajuan, data }: Props) {
                 <td>{data.nama_pemohon}</td>
               </tr>
               <tr>
-                <td style={{ fontWeight: 'bold' }}>NIP</td>
+                {/* 👈 LABEL DINAMIS: NIM / NIK ATAU NIP */}
+                <td style={{ fontWeight: 'bold' }}>{labelIdentitas}</td>
                 <td>:</td>
                 <td>{data.nip_pemohon || '-'}</td>
               </tr>
@@ -263,7 +269,7 @@ export default function SuratLemburPDF({ idPengajuan, data }: Props) {
               <p style={{ margin: '0 0 4px 0', fontWeight: 'bold' }}>Sivitas / Pembimbing BRIN</p>
               <img src="https://i.ibb.co.com/DD6yy5zk/tte-BRIN.png" alt="TTE" crossOrigin="anonymous" style={{ width: '100px', height: 'auto', margin: '2px auto' }} />
               <p style={{ margin: 0, fontWeight: 'bold' }}>{data.nama_pemohon}</p>
-              <p style={{ margin: 0 }}>NIP. {data.nip_pemohon || '-'}</p>
+              <p style={{ margin: 0 }}>{labelIdentitas}. {data.nip_pemohon || '-'}</p>
             </div>
 
           </div>

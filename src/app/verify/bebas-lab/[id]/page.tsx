@@ -97,7 +97,7 @@ export default async function VerifyBebasLabPage({ params }: VerifyPageProps) {
         )}
 
         <div className="mt-8 pt-4 border-t border-slate-100 dark:border-slate-800 text-[10px] text-slate-400 dark:text-slate-500 uppercase tracking-widest font-black transition-colors">
-          Pusat Riset Teknologi dan Proses Pangan • BRIN
+          Laboratorium Pusat Riset Teknologi dan Proses Pangan • BRIN
         </div>
       </div>
     </div>

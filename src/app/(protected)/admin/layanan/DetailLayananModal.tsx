@@ -138,7 +138,6 @@ export default function DetailLayananModal({ type, item }: DetailLayananModalPro
                         <p className="text-[11px] text-emerald-600 dark:text-emerald-400">Dokumen PDF resmi F-BRIN-02-02 siap diunduh untuk arsip / audit.</p>
                       </div>
                       
-                      {/* PANGGIL GENERATOR SURAT LEMBUR PDF */}
                       <SuratLemburPDF
                         idPengajuan={item.id}
                         data={{

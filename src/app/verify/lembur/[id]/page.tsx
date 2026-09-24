@@ -252,7 +252,7 @@ export default function VerifyLemburPage({ params }: { params: Promise<{ id: str
 
         {/* FOOTER */}
         <div className="mt-6 pt-4 border-t border-slate-100 dark:border-slate-800 text-center text-[10px] text-slate-400">
-          Sistem Verifikasi Digital Keamanan & Operasional PRTPP BRIN © {new Date().getFullYear()}
+          Sistem Verifikasi Digital Keamanan & Operasional Laboratorium PRTPP BRIN © {new Date().getFullYear()}
         </div>
 
       </div>

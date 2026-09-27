@@ -86,8 +86,8 @@ export default function SuratBebasPDF({ idPengajuan, data }: Props) {
     const currentRomanMonth = romanMonths[currentDate.getMonth()];
     
     if (nomorUrut && nomorUrut.includes('/')) return nomorUrut;
-    if (nomorUrut) return `${nomorUrut}/PRTPP/LAB/${currentRomanMonth}/${year}`;
-    return `.../PRTPP/LAB/${currentRomanMonth}/${year}`;
+    if (nomorUrut) return `${nomorUrut}/ORPPLABGK/BEBASLAB/${currentRomanMonth}/${year}`;
+    return `.../ORPPLABGK/BEBASLAB/${currentRomanMonth}/${year}`;
   };
 
   const nomorSuratFinal = getAutoNomorSurat(data.nomor_surat);

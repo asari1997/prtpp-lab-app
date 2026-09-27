@@ -325,7 +325,7 @@ export async function updateStatusLembur(
     .from('pengajuan_lembur')
     .select(`
       *,
-      profiles!user_id ( nama_lengkap, tipe_user, asal_kelris, instansi, no_hp )
+      profiles!user_id ( nama_lengkap, tipe_user, asal_kelris, instansi, no_hp, nip, nim_nik )
     `)
     .eq('id', lemburId)
     .single();
@@ -350,6 +350,19 @@ export async function updateStatusLembur(
     } else {
       if (lembur.persetujuan_host === 'Disetujui' || lembur.persetujuan_host === 'Tidak Perlu') {
         statusAkhir = 'Disetujui';
+
+        // -----------------------------------------------------------------
+        // PENGENALAN NOMOR SURAT OTOMATIS BERDASARKAN JUMLAH BARIS DISETUJUI
+        // -----------------------------------------------------------------
+        if (!lembur.nomor_surat) {
+          const { count } = await supabase
+            .from('pengajuan_lembur')
+            .select('*', { count: 'exact', head: true })
+            .eq('status_pengajuan', 'Disetujui');
+
+          const nomorUrutBaru = (count || 0) + 1;
+          updatePayload.nomor_surat = nomorUrutBaru; // Menyimpan angka urut (misal: 2)
+        }
       }
     }
   }
@@ -368,32 +381,75 @@ export async function updateStatusLembur(
   // 4. BROADCAST KE GRUP PENGAMANAN (HANYA JIKA TELAH DISETUJUI ADMIN)
   // =========================================================================
   if (peran === 'admin' && statusAkhir === 'Disetujui') {
-    const tglFormatted = new Date(lembur.tanggal_lembur).toLocaleDateString('id-ID', {
+    const tglDate = new Date(lembur.tanggal_lembur);
+    const tglFormatted = tglDate.toLocaleDateString('id-ID', {
       weekday: 'long',
       day: 'numeric',
       month: 'long',
       year: 'numeric'
     });
 
+    // Formatting Nomor Surat Cerdas untuk Teks WA
+    const nomorUrut = updatePayload.nomor_surat || lembur.nomor_surat || 1;
+    const formattedNum = String(nomorUrut).padStart(2, '0');
+    const romanMonths = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+    const currentRomanMonth = romanMonths[tglDate.getMonth()];
+    const nomorSuratLengkap = `${formattedNum}/PRTPP/LEMBUR/${currentRomanMonth}/${tglDate.getFullYear()}`;
+
     const pemohon = lembur.profiles;
 
+    // Safe JSON Array Parser
+    const parseArray = (dataVal: any) => {
+      if (!dataVal) return [];
+      if (Array.isArray(dataVal)) return dataVal;
+      try { return JSON.parse(dataVal); } catch { return []; }
+    };
+
+    const daftarLab = parseArray(lembur.daftar_lab);
+    const daftarMahasiswa = parseArray(lembur.daftar_mahasiswa);
+    const daftarPendamping = parseArray(lembur.daftar_pendamping);
+
+    const teksLab = daftarLab.length > 0
+      ? daftarLab.map((l: string, i: number) => `   ${i + 1}. ${l}`).join('\n')
+      : '   - Laboratorium PRTPP';
+
+    const teksMahasiswa = daftarMahasiswa.length > 0
+      ? daftarMahasiswa.map((m: any, i: number) => `   ${i + 1}. ${m.nama} (${m.nim || 'NIM -'})`).join('\n')
+      : '   - Tidak ada mahasiswa pendamping';
+
+    const teksPendamping = daftarPendamping.length > 0
+      ? daftarPendamping.map((p: any, i: number) => `   ${i + 1}. ${p.nama} (${p.nip || 'NIP -'})`).join('\n')
+      : '   - Pendampingan Mandiri oleh Sivitas BRIN';
+
     const pesanWAPengamanan = 
-`✅ *IZIN AKSES LEMBUR LABORATORIUM (DISETUJUI)*
-Laboratorium PRTPP BRIN Gunungkidul
+`✅ *IZIN AKSES LEMBUR LAB DISETUJUI (F-BRIN-02-02)*
+Pusat Riset Teknologi dan Proses Pangan BRIN
 
-Diberitahukan kepada Petugas Pengamanan / Satpam bahwa periset di bawah ini telah mendapatkan persetujuan resmi untuk aktivitas lembur lab:
+Diberitahukan kepada Petugas Pengamanan bahwa periset berikut telah mendapatkan izin resmi lembur fasilitas laboratorium:
 
-👤 *Nama Periset:* ${pemohon?.nama_lengkap || '-'}
-🏢 *Afiliasi:* ${pemohon?.asal_kelris || pemohon?.instansi || 'PRTPP BRIN'}
-📞 *Kontak:* ${pemohon?.no_hp || '-'}
+📄 *No. Izin:* ${nomorSuratLengkap}
+👤 *Sivitas/Pemohon:* ${pemohon?.nama_lengkap || '-'}
+🆔 *NIP/NIM:* ${pemohon?.nip || pemohon?.nim_nik || '-'}
+🏢 *Satuan Kerja:* ${pemohon?.asal_kelris || pemohon?.instansi || 'PRTPP BRIN'}
+📞 *No. WA:* ${pemohon?.no_hp || '-'}
+🔬 *Judul Riset:* ${lembur.judul_penelitian || '-'}
 
-*Jadwal Izin Akses:*
 📅 *Hari/Tanggal:* ${tglFormatted}
-⏰ *Waktu:* ${lembur.waktu_mulai} - ${lembur.waktu_selesai} WIB
-📝 *Kegiatan:*
+⏰ *Waktu:* ${lembur.waktu_mulai?.slice(0, 5)} - ${lembur.waktu_selesai?.slice(0, 5)} WIB
+
+🧪 *Laboratorium Target:*
+${teksLab}
+
+👥 *Mahasiswa Mengikuti:*
+${teksMahasiswa}
+
+🛡️ *Pendamping Pengelola Lab:*
+${teksPendamping}
+
+📝 *Alasan Lembur:*
 "${lembur.tujuan_lembur}"
 
-_Mohon bantuan petugas pengamanan untuk mencatat buku tamu pos jaga dan melakukan pengawasan berkala sesuai SOP keselamatan fasilitas lab._`;
+_Mohon bantuan petugas pengamanan untuk mencatat pada buku tamu pos jaga dan melakukan pengawasan berkala sesuai SOP K3 laboratorium._`;
 
     try {
       const targetGrupKeamanan = process.env.FONNTE_GROUP_ID_KEAMANAN;
@@ -412,7 +468,7 @@ _Mohon bantuan petugas pengamanan untuk mencatat buku tamu pos jaga dan melakuka
       await kirimNotifikasiUser(
         lembur.user_id,
         'Pengajuan Lembur Disetujui ✅',
-        `Izin lembur tanggal ${tglFormatted} telah disetujui Admin. Data akses telah diteruskan ke pos pengamanan.`,
+        `Izin lembur (No: ${nomorSuratLengkap}) untuk tanggal ${tglFormatted} telah disetujui. Surat PDF siap diunduh.`,
         '/dashboard'
       );
     } catch (pushErr) {
@@ -436,6 +492,7 @@ _Mohon bantuan petugas pengamanan untuk mencatat buku tamu pos jaga dan melakuka
 
   revalidatePath('/dashboard');
   revalidatePath('/admin/lembur');
+  revalidatePath('/admin/layanan');
   revalidatePath('/admin');
   return { success: true };
 }

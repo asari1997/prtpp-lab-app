@@ -26,10 +26,36 @@ interface Props {
   };
 }
 
+const getAutoNomorSuratLembur = (nomorUrut?: string | number, tanggalLembur?: string) => {
+  // Ambil tanggal pengajuan lembur untuk Bulan Romawi & Tahun
+  const targetDate = tanggalLembur ? new Date(tanggalLembur) : new Date();
+  
+  const year = targetDate.getFullYear();
+  const romanMonths = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+  const currentRomanMonth = romanMonths[targetDate.getMonth()];
+
+  // Jika nomorUrut sudah dalam format lengkap dari DB (misal "02/PRTPP/LEMBUR/IX/2026")
+  if (typeof nomorUrut === 'string' && nomorUrut.includes('/')) {
+    return nomorUrut;
+  }
+
+  // Jika nomorUrut berisi angka (misal: 2, "2", atau 12)
+  if (nomorUrut !== undefined && nomorUrut !== null && nomorUrut !== '' && nomorUrut !== 0) {
+    // String(nomorUrut).padStart(2, '0') mengubah 2 menjadi "02"
+    const formattedNum = String(nomorUrut).padStart(2, '0');
+    return `${formattedNum}/ORPPLABGK/LEMBUR/${currentRomanMonth}/${year}`;
+  }
+
+  // Default jika belum ada nomor urut di DB
+  return `01/ORPPLABGK/LEMBUR/${currentRomanMonth}/${year}`;
+};
+
 export default function SuratLemburPDF({ idPengajuan, data }: Props) {
   // Cek apakah pemohon merupakan user eksternal
   const isEksternal = data.tipe_user?.toLowerCase().includes('eksternal');
   const labelIdentitas = isEksternal ? 'NIM / NIK' : 'NIP';
+
+  const nomorSuratFinal = getAutoNomorSuratLembur(data.nomor_surat);
 
   const [isGenerating, setIsGenerating] = useState(false);
   const [qrImageUrl, setQrImageUrl] = useState<string>('');
@@ -71,10 +97,20 @@ export default function SuratLemburPDF({ idPengajuan, data }: Props) {
     }
   };
 
+
   return (
-    <div>
-      <button onClick={handleDownload} disabled={isGenerating || !qrImageUrl} className="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-3 rounded-lg text-xs transition shadow-xs flex items-center gap-1.5 cursor-pointer">
-        <span>📄</span> {isGenerating ? 'Memproses...' : 'Unduh Form F-BRIN-02-02 (PDF)'}
+  <div>
+      {/* TOMBOL UNDUH MINIMALIS & SIMPEL */}
+      <button 
+        onClick={handleDownload} 
+        disabled={isGenerating || !qrImageUrl} 
+        title="Unduh Surat Lembur PDF (F-BRIN-02-02)"
+        className="inline-flex items-center gap-1.5 bg-blue-600/10 hover:bg-blue-600 text-blue-600 hover:text-white dark:bg-blue-500/20 dark:hover:bg-blue-600 dark:text-blue-400 dark:hover:text-white font-semibold py-1.5 px-2.5 rounded-lg text-xs transition-all duration-200 border border-blue-500/20 active:scale-95 disabled:opacity-50 cursor-pointer shrink-0"
+      >
+        <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+        </svg>
+        <span>{isGenerating ? 'Memproses...' : 'Unduh PDF'}</span>
       </button>
 
       {/* TEMPLATE DOKUMEN F-BRIN-02-02 */}
@@ -82,15 +118,49 @@ export default function SuratLemburPDF({ idPengajuan, data }: Props) {
         <div id="surat-f-brin-02-02" style={{ width: '730px', padding: '20px 25px', backgroundColor: '#FFFFFF', color: '#000000', fontFamily: 'Arial, sans-serif', fontSize: '11px', lineHeight: '1.4' }}>
           
           {/* HEADER DOKUMEN */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '2px solid #000', paddingBottom: '8px', marginBottom: '15px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-              <img src="https://i.ibb.co.com/9HXZwHbz/brin-191x256.png" alt="Logo BRIN" crossOrigin="anonymous" style={{ width: '45px', height: 'auto' }} />
-              <div>
-                <h2 style={{ fontSize: '12px', fontWeight: 'bold', margin: 0, textTransform: 'uppercase' }}>BADAN RISET DAN INOVASI NASIONAL</h2>
-                <h3 style={{ fontSize: '10px', fontWeight: 'bold', margin: 0 }}>PUSAT RISET TEKNOLOGI DAN PROSES PANGAN</h3>
+          <div 
+            style={{ 
+              display: 'flex', 
+              justifyContent: 'space-between', 
+              alignItems: 'center', // Center vertikal logo, teks, dan box kanan
+              borderBottom: '2.5px solid #000', 
+              paddingBottom: '8px', 
+              marginBottom: '16px' 
+            }}
+          >
+            {/* SISI KIRI: LOGO & NAMA INSTANSI */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              {/* Logo diperkecil & proporsional */}
+              <img 
+                src="https://i.ibb.co.com/9HXZwHbz/brin-191x256.png" 
+                alt="Logo BRIN" 
+                crossOrigin="anonymous" 
+                style={{ height: '38px', width: 'auto', display: 'block' }} 
+              />
+              <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+                <h2 style={{ fontSize: '14px', fontWeight: 'bold', margin: 0, lineHeight: '0.8', textTransform: 'uppercase', letterSpacing: '0.6px' }}>
+                  BADAN RISET DAN INOVASI NASIONAL
+                </h2>
+                <h3 style={{ fontSize: '9px', fontWeight: 'bold', margin: 0, lineHeight: '2.8', textTransform: 'uppercase', letterSpacing: '0.2px' }}>
+                  LABORATORIUM ORGANISASI RISET PERTANIAN DAN PANGAN GUNUNGKIDUL
+                </h3>
               </div>
             </div>
-            <div style={{ textAlign: 'right', fontSize: '9px', fontWeight: 'bold', border: '1px solid #000', padding: '4px 8px' }}>
+
+            {/* SISI KANAN: BOX KODE FORMULIR (CENTER VERTIKAL & HORIZONTAL) */}
+            <div 
+              style={{ 
+                display: 'flex', 
+                alignItems: 'center', 
+                justifyContent: 'center',
+                border: '1px solid #000', 
+                padding: '0 10px',
+                height: '26px', // Tinggi tetap agar presisi
+                fontSize: '9px', 
+                fontWeight: 'bold',
+                letterSpacing: '0.5px'
+              }}
+            >
               F-BRIN-02-02
             </div>
           </div>
@@ -100,6 +170,10 @@ export default function SuratLemburPDF({ idPengajuan, data }: Props) {
             <h1 style={{ fontSize: '12px', fontWeight: 'bold', textTransform: 'uppercase', margin: 0 }}>
               Formulir Permohonan Izin Menggunakan Lab/Proses/Preparasi/Workshop dan Fasilitas Lain Di Luar Jam Kerja
             </h1>
+            {/* OPSI LAIN: MENAMPILKAN NOMOR SURAT DI BAWAH JUDUL */}
+            <p style={{ margin: '3px 0 0 0', fontSize: '10px', fontWeight: 'bold' }}>
+              Nomor: {nomorSuratFinal}
+            </p>
           </div>
 
           {/* TABEL PROFIL PEMOHON */}
@@ -238,6 +312,7 @@ export default function SuratLemburPDF({ idPengajuan, data }: Props) {
             <ol style={{ margin: '2px 0 0 0', paddingLeft: '14px' }}>
               <li>Formulir ditunjukkan kepada petugas saat memasuki laboratorium.</li>
               <li>Pembimbing BRIN wajib mendampingi secara offline selama pelaksanaan kegiatan.</li>
+              <li>Ketua Kelompok Riset terkait wajib menyetujui atau diberitahukan tentang pengajuan lembur.</li>
               <li>Tembusan ke Ketua Tim Layanan Operasional Kawasan dan bagian keamanan.</li>
               <li>Diajukan maksimal 1 hari sebelum kegiatan.</li>
             </ol>

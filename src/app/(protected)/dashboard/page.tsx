@@ -80,7 +80,23 @@ export default async function DashboardPage() {
   const { data: myStock } = await supabase.from('katalog_inventaris').select('*').eq('pemilik_id', user.id).order('nama_barang', { ascending: true });
 
   // === DATA LAYANAN ADMINISTRASI PRIBADI ===
-  const { data: myLembur } = await supabase.from('pengajuan_lembur').select('id, created_at, status_pengajuan, tanggal_lembur, tujuan_lembur').eq('user_id', user.id);
+  const { data: myLembur } = await supabase
+  .from('pengajuan_lembur')
+  .select(`
+    *,
+    profiles:user_id (
+      id,
+      nama_lengkap,
+      nip,
+      nim_nik,
+      no_hp,
+      instansi,
+      asal_kelris,
+      tipe_user
+    )
+  `)
+  .eq('user_id', user.id)
+  .order('created_at', { ascending: false });
   let myPerpanjangan: any[] | null = [];
   let myBebasLab: any[] | null = [];
 

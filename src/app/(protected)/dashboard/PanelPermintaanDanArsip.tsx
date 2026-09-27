@@ -3,6 +3,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Clock, CalendarPlus, FileCheck, AlertCircle, CheckCircle2 } from 'lucide-react';
+import SuratLemburPDF from '../../../components/SuratLemburPDF';
 
 interface Props {
   myRequests: any[];
@@ -18,6 +19,17 @@ export default function PanelPermintaanDanArsip({ myRequests, riwayatAlat, lembu
   const [isLoaded, setIsLoaded] = useState(false);
   const [showAllArchive, setShowAllArchive] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // Helper aman untuk parse array JSON
+  const parseArray = (dataVal: any) => {
+    if (!dataVal) return [];
+    if (Array.isArray(dataVal)) return dataVal;
+    try {
+      return JSON.parse(dataVal);
+    } catch {
+      return [];
+    }
+  };
 
   // 1. Sinkronisasi dengan memori browser (LocalStorage)
   useEffect(() => {
@@ -41,17 +53,20 @@ export default function PanelPermintaanDanArsip({ myRequests, riwayatAlat, lembu
   const bahanAktif = myRequests?.filter(req => !archivedIds.includes(`bahan_${req.id}`)) || [];
   const bahanDiarsipkan = myRequests?.filter(req => archivedIds.includes(`bahan_${req.id}`)) || [];
 
-  // 3. Normalisasi Data Layanan Administrasi
+  // 3. Normalisasi Data Layanan Administrasi (Disertai data raw lembur)
   const adminTerformat = [
     ...(lemburData || []).map(item => ({
       id: `lembur_${item.id}`,
+      rawId: item.id,
+      jenisData: 'lembur',
       jenis: 'Lembur / Kerja Libur',
       tanggal: item.created_at,
       status: item.status_pengajuan,
       detail: `Rencana tgl: ${item.tanggal_lembur} - ${item.tujuan_lembur}`,
       icon: Clock,
       color: 'text-orange-600 dark:text-orange-400',
-      bg: 'bg-orange-100 dark:bg-orange-900/30'
+      bg: 'bg-orange-100 dark:bg-orange-900/30',
+      rawData: item
     })),
     ...(perpanjanganData || []).map(item => {
       let durasiHari = 0;
@@ -62,24 +77,30 @@ export default function PanelPermintaanDanArsip({ myRequests, riwayatAlat, lembu
       }
       return {
         id: `perp_${item.id}`,
+        rawId: item.id,
+        jenisData: 'perpanjangan',
         jenis: 'Perpanjangan Riset',
         tanggal: item.created_at,
         status: item.status_pengajuan,
         detail: `Tambahan ${durasiHari > 0 ? durasiHari : 0} hari - ${item.alasan_perpanjangan || '-'}`,
         icon: CalendarPlus,
         color: 'text-purple-600 dark:text-purple-400',
-        bg: 'bg-purple-100 dark:bg-purple-900/30'
+        bg: 'bg-purple-100 dark:bg-purple-900/30',
+        rawData: item
       };
     }),
     ...(bebasLabData || []).map(item => ({
       id: `bebas_${item.id}`,
+      rawId: item.id,
+      jenisData: 'bebas_lab',
       jenis: 'Surat Bebas Lab',
       tanggal: item.created_at,
       status: item.status_pengajuan,
       detail: item.catatan_admin ? `Catatan Admin: ${item.catatan_admin}` : 'Pengecekan kebersihan dan alat',
       icon: FileCheck,
       color: 'text-emerald-600 dark:text-emerald-400',
-      bg: 'bg-emerald-100 dark:bg-emerald-900/30'
+      bg: 'bg-emerald-100 dark:bg-emerald-900/30',
+      rawData: item
     }))
   ].sort((a, b) => new Date(b.tanggal).getTime() - new Date(a.tanggal).getTime());
 
@@ -112,9 +133,6 @@ export default function PanelPermintaanDanArsip({ myRequests, riwayatAlat, lembu
             else if (noWaValid.startsWith('+')) noWaValid = noWaValid.substring(1);
             const noWaFinal = noWaValid || '628174110461'; 
 
-            // ========================================================
-            // PERBAIKAN: Deteksi variasi status akhir yang komprehensif
-            // ========================================================
             const isSuccess = ['Disetujui', 'Selesai', 'Diambil', 'Diserahkan'].includes(req.status_pengajuan);
             const isRejected = ['Ditolak', 'Batal'].includes(req.status_pengajuan);
             const isArchivable = isSuccess || isRejected;
@@ -144,7 +162,6 @@ export default function PanelPermintaanDanArsip({ myRequests, riwayatAlat, lembu
                   </div>
                   
                   <div className="flex items-center gap-2 shrink-0 ml-3">
-                    {/* Badge Status Dinamis */}
                     <span className={`text-[10px] font-bold px-3 py-1.5 rounded-lg border uppercase tracking-wider transition-colors ${
                       isSuccess ? 'bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/50' :
                       isRejected ? 'bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-400 border-red-200 dark:border-red-900/50' : 
@@ -153,7 +170,6 @@ export default function PanelPermintaanDanArsip({ myRequests, riwayatAlat, lembu
                       {req.status_pengajuan}
                     </span>
 
-                    {/* TOMBOL ARSIP BAHAN UI */}
                     {isArchivable && (
                       <button onClick={() => handleArsipkan(`bahan_${req.id}`)} title="Selesai & Pindahkan ke Arsip" className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-900/30 rounded-lg transition-all duration-200">
                         <CheckCircle2 className="w-5 h-5" />
@@ -173,7 +189,7 @@ export default function PanelPermintaanDanArsip({ myRequests, riwayatAlat, lembu
                 {req.status_pengajuan === 'Disetujui' && (
                   <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-col gap-2 transition-colors">
                     <p className="text-[10px] text-slate-500 dark:text-slate-400 font-medium text-center transition-colors">Hubungi <strong className="text-slate-700 dark:text-slate-300">{namaPemilik}</strong> untuk serah terima bahan:</p>
-                    <a href={`https://wa.me/${noWaFinal}?text=${encodeURIComponent(`Halo Bapak/Ibu ${namaPemilik}, saya ${namaPemohon}. Pengajuan bahan *${req.katalog_inventaris?.nama_barang}* sebanyak ${req.jumlah_diminta} ${req.katalog_inventaris?.satuan} telah disetujui. Kapan dan dimana saya bisa mengambilnya?`)}`} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 w-full bg-emerald-50 dark:bg-emerald-900/20 hover:bg-emerald-600 text-emerald-700 hover:text-white font-bold py-2.5 rounded-xl transition-colors duration-300 border border-emerald-200 dark:border-emerald-900/50 hover:border-transparent text-sm">
+                    <a href={`https://wa.me/${noWaFinal}?text=${encodeURIComponent(`Halo Bapak/Ibu ${namaPemilik}, saya${namaPemohon}. Pengajuan bahan *${req.katalog_inventaris?.nama_barang}* sebanyak ${req.jumlah_diminta}${req.katalog_inventaris?.satuan} telah disetujui. Kapan dan dimana saya bisa mengambilnya?`)}`} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 w-full bg-emerald-50 dark:bg-emerald-900/20 hover:bg-emerald-600 text-emerald-700 hover:text-white font-bold py-2.5 rounded-xl transition-colors duration-300 border border-emerald-200 dark:border-emerald-900/50 hover:border-transparent text-sm">
                       Chat {namaPemilik.split(' ')[0]} via WA
                     </a>
                   </div>
@@ -204,41 +220,74 @@ export default function PanelPermintaanDanArsip({ myRequests, riwayatAlat, lembu
             {adminAktif.map((item) => {
               const Icon = item.icon;
               
-              // ========================================================
-              // PERBAIKAN: Deteksi variasi status akhir untuk Administrasi
-              // ========================================================
               const isSuccess = ['Disetujui', 'Selesai'].includes(item.status);
               const isRejected = ['Ditolak', 'Batal'].includes(item.status);
               const isArchivable = isSuccess || isRejected;
 
+              const raw = item.rawData;
+
               return (
-                <div key={item.id} className="flex flex-col sm:flex-row sm:items-center justify-between p-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 gap-4 shadow-sm hover:shadow-md transition-all duration-300">
-                  <div className="flex items-start gap-4">
-                    <div className={`p-3 rounded-xl flex-shrink-0 transition-colors ${item.bg} ${item.color}`}><Icon className="w-5 h-5" /></div>
-                    <div>
-                      <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">{item.jenis}</h3>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">{item.detail}</p>
-                      <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-2 font-medium">
-                        Diajukan: {new Date(item.tanggal).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}
-                      </p>
+                <div key={item.id} className="flex flex-col justify-between p-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 gap-4 shadow-sm hover:shadow-md transition-all duration-300">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="flex items-start gap-4">
+                      <div className={`p-3 rounded-xl flex-shrink-0 transition-colors ${item.bg} ${item.color}`}><Icon className="w-5 h-5" /></div>
+                      <div>
+                        <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">{item.jenis}</h3>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">{item.detail}</p>
+                        <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-2 font-medium">
+                          Diajukan: {new Date(item.tanggal).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 sm:text-right flex-shrink-0">
+                      <span className={`inline-flex px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+                        isSuccess ? 'bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/50' :
+                        isRejected ? 'bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-400 border-red-200 dark:border-red-900/50' :
+                        'bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-900/50'
+                      }`}>
+                        {item.status}
+                      </span>
+                      
+                      {isArchivable && (
+                        <button onClick={() => handleArsipkan(item.id)} title="Pindahkan ke Arsip" className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-900/30 rounded-lg transition-all duration-200">
+                          <CheckCircle2 className="w-5 h-5" />
+                        </button>
+                      )}
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 sm:text-right flex-shrink-0">
-                    <span className={`inline-flex px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
-                      isSuccess ? 'bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/50' :
-                      isRejected ? 'bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-400 border-red-200 dark:border-red-900/50' :
-                      'bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-900/50'
-                    }`}>
-                      {item.status}
-                    </span>
-                    
-                    {/* TOMBOL ARSIP ADMIN UI */}
-                    {isArchivable && (
-                      <button onClick={() => handleArsipkan(item.id)} title="Pindahkan ke Arsip" className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-900/30 rounded-lg transition-all duration-200">
-                        <CheckCircle2 className="w-5 h-5" />
-                      </button>
-                    )}
-                  </div>
+
+                  {/* TAMPILAN KARTU LEMBUR DISETUJUI */}
+                  {item.jenisData === 'lembur' && isSuccess && raw && (
+                    <div className="mt-2.5 pt-2.5 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
+                        <span>Beritahukan ke Host/Ketua Kelris dan Tim Pengamanan</span>
+                      </div>
+
+                      {/* TOMBOL UNDUH MINIMALIS */}
+                      <SuratLemburPDF
+                        idPengajuan={raw.id}
+                        data={{
+                          nama_pemohon: raw.profiles?.nama_lengkap || namaPemohon || 'Periset',
+                          nip_pemohon: raw.profiles?.nip || raw.profiles?.nim_nik || '-',
+                          no_hp_pemohon: raw.profiles?.no_hp || '-',
+                          tipe_user: raw.profiles?.tipe_user || '',
+                          satuan_kerja: raw.profiles?.asal_kelris || raw.profiles?.instansi || 'PRTPP BRIN',
+                          judul_penelitian: raw.judul_penelitian || '-',
+                          tanggal_lembur: raw.tanggal_lembur,
+                          waktu_mulai: raw.waktu_mulai?.slice(0, 5) || '16:00',
+                          waktu_selesai: raw.waktu_selesai?.slice(0, 5) || '20:00',
+                          tujuan_lembur: raw.tujuan_lembur || '-',
+                          nomor_surat: raw.nomor_surat,
+                          daftar_mahasiswa: parseArray(raw.daftar_mahasiswa),
+                          daftar_pendamping: parseArray(raw.daftar_pendamping),
+                          daftar_lab: parseArray(raw.daftar_lab),
+                          nama_manajer_lab: 'Khoirun Nisa’, S.Si., M.Sc., Ph.D',
+                          nip_manajer_lab: '197907142002122002'
+                        }}
+                      />
+                    </div>
+                  )}
                 </div>
               );
             })}

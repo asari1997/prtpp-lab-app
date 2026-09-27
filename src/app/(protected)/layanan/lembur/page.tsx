@@ -23,14 +23,10 @@ export default function PengajuanLemburPage() {
   // Master List User dari Database untuk Autocomplete
   const [dbUsers, setDbUsers] = useState<UserProfile[]>([]);
 
-  // State Form Dinamis
+  // State Form Dinamis (Dimulai dengan array kosong agar opsional diisi)
   const [labs, setLabs] = useState<string>(['']);
-  const [mahasiswa, setMahasiswa] = useState<{ nama: string; nim: string; no_hp: string }[]>([
-    { nama: '', nim: '', no_hp: '' }
-  ]);
-  const [pendamping, setPendamping] = useState<{ nama: string; nip: string; no_hp: string }[]>([
-    { nama: '', nip: '', no_hp: '' }
-  ]);
+  const [mahasiswa, setMahasiswa] = useState<{ nama: string; nim: string; no_hp: string }[]>([]);
+  const [pendamping, setPendamping] = useState<{ nama: string; nip: string; no_hp: string }[]>([]);
 
   // Hindari Hydration Mismatch dengan mengeset tanggal & mounting di client
   useEffect(() => {
@@ -107,14 +103,36 @@ export default function PengajuanLemburPage() {
   };
   const removePendamping = (idx: number) => setPendamping(pendamping.filter((_, i) => i !== idx));
 
+  // Pemisahan User Berdasarkan Tipe
+  const userEksternal = dbUsers.filter(u => {
+    const tipe = (u.tipe_user || '').toLowerCase();
+    return tipe.includes('eksternal') || tipe.includes('mahasiswa');
+  });
+
+  const userInternal = dbUsers.filter(u => {
+    const tipe = (u.tipe_user || '').toLowerCase();
+    return !tipe.includes('eksternal') && !tipe.includes('mahasiswa');
+  });
+
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+
+    // Filter daftar terisi
+    const validMahasiswa = mahasiswa.filter(m => m.nama.trim() !== '');
+    const validPendamping = pendamping.filter(p => p.nama.trim() !== '');
+
+    // ATURAN KESELAMATAN K3: Tidak boleh lembur sendirian
+    if (validMahasiswa.length === 0 && validPendamping.length === 0) {
+      alert('⚠️ Sesuai standar K3 laboratorium, periset tidak diperbolehkan lembur sendirian. Harap tambahkan minimal 1 Anggota Mahasiswa ATAU 1 Pendamping Lab.');
+      return;
+    }
+
     setIsSubmitting(true);
 
     const formData = new FormData(e.currentTarget);
     formData.set('daftar_lab', JSON.stringify(labs.filter(l => l.trim() !== '')));
-    formData.set('daftar_mahasiswa', JSON.stringify(mahasiswa.filter(m => m.nama.trim() !== '')));
-    formData.set('daftar_pendamping', JSON.stringify(pendamping.filter(p => p.nama.trim() !== '')));
+    formData.set('daftar_mahasiswa', JSON.stringify(validMahasiswa));
+    formData.set('daftar_pendamping', JSON.stringify(validPendamping));
 
     const result = await submitLembur(formData);
 
@@ -127,7 +145,6 @@ export default function PengajuanLemburPage() {
     }
   };
 
-  // Tampilkan Skeleton/Loader ringan sampai komponen mounted sempurna di client
   if (!isMounted) {
     return (
       <div className="max-w-3xl mx-auto px-4 py-10">
@@ -188,67 +205,97 @@ export default function PengajuanLemburPage() {
             </div>
           </div>
 
-          {/* DAFTAR MAHASISWA */}
+          {/* HINT K3 PERSYARATAN LEMBUR */}
+          <div className="p-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 rounded-xl text-[11px] text-amber-800 dark:text-amber-300 flex items-start gap-2">
+            <span>🛡️</span>
+            <span><strong>Ketentuan K3:</strong> Wajib menambahkan minimal 1 Mahasiswa ATAU 1 Pendamping Pengelola Lab di bawah ini (tidak diperbolehkan berada di lab sendirian).</span>
+          </div>
+
+          {/* DAFTAR MAHASISWA (HANYA MENAMPILKAN EKSTERNAL / MAHASISWA) */}
           <div className="space-y-3">
             <div className="flex justify-between items-center">
               <label className="text-xs font-bold text-slate-700 dark:text-slate-300">Anggota Mahasiswa yang Mengikuti</label>
               <button type="button" onClick={addMahasiswa} className="text-xs font-bold text-indigo-600 hover:underline">+ Tambah Mahasiswa</button>
             </div>
+
+            {mahasiswa.length === 0 && (
+              <p className="text-xs text-slate-400 italic bg-slate-50 dark:bg-slate-800/30 p-3 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
+                Belum ada mahasiswa ditambahkan. Klik tombol di atas jika ada mahasiswa yang mendampingi.
+              </p>
+            )}
+
             {mahasiswa.map((m, idx) => (
               <div key={idx} className="bg-slate-50 dark:bg-slate-800/20 p-3 rounded-xl border border-slate-100 dark:border-slate-800 space-y-2">
                 <select 
                   onChange={(e) => selectMahasiswaFromDb(idx, e.target.value)} 
                   className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs dark:bg-slate-950 font-medium text-slate-800 dark:text-slate-200"
                 >
-                  <option value="">-- Pilih dari Database Mahasiswa / Eksternal (Opsional) --</option>
-                  {dbUsers
-                    .filter(u => {
-                      const tipe = (u.tipe_user || '').toLowerCase();
-                      return tipe.includes('eksternal') || tipe.includes('mahasiswa');
-                    })
-                    .map(u => (
-                      <option key={u.id} value={u.id}>{u.nama_lengkap} ({u.nim_nik || u.nip || 'NIM -'})</option>
-                    ))
-                  }
+                  <option value="">-- Pilih dari Database Mahasiswa / Eksternal --</option>
+                  <optgroup label="User Eksternal / Mahasiswa">
+                    {userEksternal.map(u => (
+                      <option key={u.id} value={u.id}>
+                        {u.nama_lengkap} ({u.nim_nik || u.nip || 'NIM -'})
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="User Lainnya">
+                    {userInternal.map(u => (
+                      <option key={u.id} value={u.id}>
+                        {u.nama_lengkap} ({u.nip || 'NIP -'})
+                      </option>
+                    ))}
+                  </optgroup>
                 </select>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <input type="text" placeholder="Nama Mahasiswa" value={m.nama} onChange={(e) => updateMahasiswa(idx, 'nama', e.target.value)} className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs dark:bg-slate-950" />
-                  <input type="text" placeholder="NIM" value={m.nim} onChange={(e) => updateMahasiswa(idx, 'nim', e.target.value)} className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs dark:bg-slate-950" />
+                  <input type="text" placeholder="NIM / NIK" value={m.nim} onChange={(e) => updateMahasiswa(idx, 'nim', e.target.value)} className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs dark:bg-slate-950" />
                   <div className="flex gap-1">
                     <input type="text" placeholder="No WhatsApp" value={m.no_hp} onChange={(e) => updateMahasiswa(idx, 'no_hp', e.target.value)} className="flex-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs dark:bg-slate-950" />
-                    {mahasiswa.length > 1 && <button type="button" onClick={() => removeMahasiswa(idx)} className="text-rose-500 text-xs font-bold px-2">✕</button>}
+                    <button type="button" onClick={() => removeMahasiswa(idx)} className="text-rose-500 text-xs font-bold px-2">✕</button>
                   </div>
                 </div>
               </div>
             ))}
           </div>
 
-          {/* DAFTAR PENDAMPING */}
+          {/* DAFTAR PENDAMPING (HANYA MENAMPILKAN INTERNAL / SIVITAS BRIN) */}
           <div className="space-y-3">
             <div className="flex justify-between items-center">
               <div>
                 <label className="text-xs font-bold text-slate-700 dark:text-slate-300">Pendamping dari Pengelola Lab</label>
-                <p className="text-[10px] text-slate-400">*Jika diperlukan oleh pengelola kawasan</p>
+                <p className="text-[10px] text-slate-400">*Sivitas/Periset BRIN pengelola kawasan</p>
               </div>
               <button type="button" onClick={addPendamping} className="text-xs font-bold text-emerald-600 hover:underline">+ Tambah Pendamping</button>
             </div>
+
+            {pendamping.length === 0 && (
+              <p className="text-xs text-slate-400 italic bg-slate-50 dark:bg-slate-800/30 p-3 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
+                Belum ada pendamping pengelola lab ditambahkan.
+              </p>
+            )}
+
             {pendamping.map((p, idx) => (
               <div key={idx} className="bg-slate-50 dark:bg-slate-800/20 p-3 rounded-xl border border-slate-100 dark:border-slate-800 space-y-2">
                 <select 
                   onChange={(e) => selectPendampingFromDb(idx, e.target.value)} 
                   className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs dark:bg-slate-950 font-medium text-slate-800 dark:text-slate-200"
                 >
-                  <option value="">-- Pilih dari Database Sivitas / Periset BRIN (Opsional) --</option>
-                  {dbUsers
-                    .filter(u => {
-                      const tipe = (u.tipe_user || '').toLowerCase();
-                      return tipe.includes('internal') || !tipe.includes('eksternal');
-                    })
-                    .map(u => (
-                      <option key={u.id} value={u.id}>{u.nama_lengkap} ({u.nip || u.nim_nik || 'NIP -'})</option>
-                    ))
-                  }
+                  <option value="">-- Pilih dari Database Sivitas / Periset BRIN --</option>
+                  <optgroup label="Sivitas / Periset Internal BRIN">
+                    {userInternal.map(u => (
+                      <option key={u.id} value={u.id}>
+                        {u.nama_lengkap} ({u.nip || u.nim_nik || 'NIP -'})
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="User Lainnya">
+                    {userEksternal.map(u => (
+                      <option key={u.id} value={u.id}>
+                        {u.nama_lengkap} ({u.nim_nik || 'ID -'})
+                      </option>
+                    ))}
+                  </optgroup>
                 </select>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -256,7 +303,7 @@ export default function PengajuanLemburPage() {
                   <input type="text" placeholder="NIP" value={p.nip} onChange={(e) => updatePendamping(idx, 'nip', e.target.value)} className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs dark:bg-slate-950" />
                   <div className="flex gap-1">
                     <input type="text" placeholder="No WhatsApp" value={p.no_hp} onChange={(e) => updatePendamping(idx, 'no_hp', e.target.value)} className="flex-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs dark:bg-slate-950" />
-                    {pendamping.length > 1 && <button type="button" onClick={() => removePendamping(idx)} className="text-rose-500 text-xs font-bold px-2">✕</button>}
+                    <button type="button" onClick={() => removePendamping(idx)} className="text-rose-500 text-xs font-bold px-2">✕</button>
                   </div>
                 </div>
               </div>

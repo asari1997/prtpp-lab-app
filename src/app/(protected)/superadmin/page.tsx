@@ -39,7 +39,8 @@ export default async function SuperadminPage(props: {
     { data: allReservasi },
     { data: allKuota },
     { data: allMasterData },
-    { data: allAlat }
+    { data: allAlat },
+    { data: allBebasLab } // <- Pengajuan Bebas Lab
   ] = await Promise.all([
     supabase.from('pengaturan_sistem').select('wajib_acc_admin').eq('id', 1).single(),
     supabase.from('pengumuman_global').select('*').eq('id', 1).single(),
@@ -47,7 +48,8 @@ export default async function SuperadminPage(props: {
     supabase.from('jadwal_reservasi').select('*, katalog_alat(nama_alat, lokasi)'),
     supabase.from('kuota_kelris').select('*'),
     supabase.from('master_data').select('*').order('nilai', { ascending: true }),
-    supabase.from('katalog_alat').select('id, nama_alat, status_operasional')
+    supabase.from('katalog_alat').select('id, nama_alat, status_operasional'),
+    supabase.from('pengajuan_bebas_lab').select('*, profiles:user_id(nama_lengkap, tipe_user, instansi)').order('created_at', { ascending: false })
   ]);
 
   const isWajibAcc = setting?.wajib_acc_admin ?? true;

@@ -200,7 +200,7 @@ export default function DetailLayananModal({ type, item }: DetailLayananModalPro
                     </div>
 
                     <div>
-                      <span className="font-bold text-slate-800 dark:text-slate-100 block mb-1">Pendamping Pengelola Lab:</span>
+                      <span className="font-bold text-slate-800 dark:text-slate-100 block mb-1">Periset Pendamping:</span>
                       <div className="bg-slate-50 dark:bg-slate-950 p-2.5 rounded-xl border border-slate-100 dark:border-slate-800 space-y-1">
                         {daftarPendamping.length > 0 ? (
                           daftarPendamping.map((p: any, idx: number) => (

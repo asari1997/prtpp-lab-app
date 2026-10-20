@@ -58,7 +58,23 @@ export async function submitLaporK3(formData: FormData) {
   // BLOK PENGIRIMAN NOTIFIKASI WHATSAPP & EMAIL
   // ====================================================================
   try {
-    const pesanWA = `🚨 *DARURAT K3 PRTPP LAB* 🚨\n\n*Jenis Insiden:* ${jenisInsiden}\n*Lokasi:* ${lokasiKejadian}\n*Pelapor:* ${profile?.nama_lengkap}\n*Waktu:* ${waktuLokal}\n\nSegera cek Dasbor Admin untuk detail dan foto kejadian.`;
+    const deskripsiVal = formData.get('deskripsi') || '-';
+    const tindakanVal = formData.get('tindakan_sementara') || '-';
+
+    const pesanWA = `🚨 *DARURAT K3 PRTPP LAB* 🚨
+
+    *Jenis Insiden:* ${jenisInsiden}
+    *Lokasi:* ${lokasiKejadian}
+    *Pelapor:* ${profile?.nama_lengkap || '-'}
+    *Waktu:* ${waktuLokal}
+
+    *Deskripsi Kejadian:*
+    ${deskripsiVal}
+
+    *Tindakan Awal:*
+    ${tindakanVal}${fotoUrl ? `\n\n📷 *Foto Kejadian:* \${fotoUrl}` : ''}
+
+    Segera cek Dasbor Admin untuk detail dan penanganan lebih lanjut.`;
 
     // 1. Eksekusi WhatsApp (Fonnte)
     if (process.env.FONNTE_TOKEN && process.env.WA_TARGET) {
@@ -90,7 +106,7 @@ export async function submitLaporK3(formData: FormData) {
         <table style="width: 100%; border-collapse: collapse;">
           <tr><td style="padding: 8px; border: 1px solid #ddd;"><strong>Jenis Insiden</strong></td><td style="padding: 8px; border: 1px solid #ddd;">${jenisInsiden}</td></tr>
           <tr><td style="padding: 8px; border: 1px solid #ddd;"><strong>Lokasi</strong></td><td style="padding: 8px; border: 1px solid #ddd;">${lokasiKejadian}</td></tr>
-          <tr><td style="padding: 8px; border: 1px solid #ddd;"><strong>Pelapor</strong></td><td style="padding: 8px; border: 1px solid #ddd;">${profile?.nama_lengkap}</td></tr>
+          <tr><td style="padding: 8px; border: 1px solid #ddd;"><strong>Pelapor</strong></td><td style="padding: 8px; border: 1px solid #ddd;">${profile?.nama_lengkap || '-'}</td></tr>
           <tr><td style="padding: 8px; border: 1px solid #ddd;"><strong>Waktu</strong></td><td style="padding: 8px; border: 1px solid #ddd;">${waktuLokal}</td></tr>
           <tr><td style="padding: 8px; border: 1px solid #ddd;"><strong>Deskripsi</strong></td><td style="padding: 8px; border: 1px solid #ddd;">${formData.get('deskripsi')}</td></tr>
           <tr><td style="padding: 8px; border: 1px solid #ddd;"><strong>Tindakan Awal</strong></td><td style="padding: 8px; border: 1px solid #ddd;">${formData.get('tindakan_sementara') || '-'}</td></tr>
@@ -273,7 +289,7 @@ ${teksLab}
 👥 *Mahasiswa yang Mengikuti:*
 ${teksMahasiswa}
 
-🛡️ *Pendamping Pengelola Lab:*
+🛡️ *Periset Pendamping/Pengelola Lab:*
 ${teksPendamping}
 
 📝 *Alasan Lembur:*
@@ -443,7 +459,7 @@ ${teksLab}
 👥 *Mahasiswa Mengikuti:*
 ${teksMahasiswa}
 
-🛡️ *Pendamping Pengelola Lab:*
+🛡️ *Periset Pendamping/Pengelola Lab:*
 ${teksPendamping}
 
 📝 *Alasan Lembur:*

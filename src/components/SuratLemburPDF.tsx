@@ -254,8 +254,8 @@ export default function SuratLemburPDF({ idPengajuan, data }: Props) {
             </tbody>
           </table>
 
-          {/* TABEL PENDAMPING PENGELOLA LAB */}
-          <p style={{ fontWeight: 'bold', margin: '6px 0 4px 0' }}>Pendamping <span style={{ fontSize: '8px', fontWeight: 'normal', fontStyle: 'italic' }}>*dari pengelola laboratorium jika diperlukan</span>:</p>
+          {/* TABEL PERISET PENDAMPING/PENGELOLA LAB */}
+          <p style={{ fontWeight: 'bold', margin: '6px 0 4px 0' }}>Periset Pendamping <span style={{ fontSize: '8px', fontWeight: 'normal', fontStyle: 'italic' }}>*dari pengelola laboratorium jika diperlukan</span>:</p>
           <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '12px' }} border={1} cellPadding={4}>
             <thead>
               <tr style={{ backgroundColor: '#F1F5F9', textAlign: 'left' }}>

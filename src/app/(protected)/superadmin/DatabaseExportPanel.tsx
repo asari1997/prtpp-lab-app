@@ -10,7 +10,7 @@ const TABLES = [
   { table: 'jadwal_reservasi', label: 'Jadwal Reservasi' },
   { table: 'logbook_penggunaan', label: 'Logbook Penggunaan Alat' },
   { table: 'laporan_k3', label: 'Laporan Insiden K3' },
-  { table: 'pengajuan_selesai_riset', label: 'Surat Bebas Lab (Selesai Riset)' },
+  { table: 'pengajuan_bebas_lab', label: 'Surat Bebas Lab' }, // <- Disesuaikan nama tabel
   { table: 'pengajuan_inventaris', label: 'Permintaan Bahan/Inventaris' },
   { table: 'pengajuan_lembur', label: 'Pengajuan Lembur' },
   { table: 'pengajuan_perpanjangan', label: 'Perpanjangan Riset' },
@@ -25,6 +25,7 @@ export default function DatabaseExportPanel() {
   const formatKeWIB = (isoString: string | null) => {
     if (!isoString) return '-';
     const date = new Date(isoString);
+    if (isNaN(date.getTime())) return isoString;
     return date.toLocaleString('id-ID', { 
       timeZone: 'Asia/Jakarta',
       year: 'numeric',
@@ -57,46 +58,23 @@ export default function DatabaseExportPanel() {
   const handleExport = async (tableName: string, label: string) => {
     setLoadingTable(tableName);
     try {
-      let query = '*';
-      
-      // =========================================================================
-      // KUSTOMISASI KUERI UNTUK MENGAMBIL DATA RELASI YANG DIPERLUKAN
-      // =========================================================================
-      switch(tableName) {
-        case 'profiles':
-          query = '*, host:profiles!host_id(nama_lengkap)';
-          break;
-        case 'jadwal_reservasi':
-          query = '*, pemohon:profiles!user_id(nama_lengkap, tipe_user, instansi), host:profiles!host_id(nama_lengkap), katalog_alat(nama_alat, lokasi)';
-          break;
-        case 'logbook_penggunaan':
-          query = '*, jadwal_reservasi(waktu_mulai, waktu_selesai, pemohon:profiles!user_id(nama_lengkap, instansi), katalog_alat(nama_alat, lokasi))';
-          break;
-        case 'laporan_k3':
-        case 'pengajuan_selesai_riset':
-        case 'pengajuan_lembur':
-        case 'pengajuan_perpanjangan':
-          query = '*, pemohon:profiles!user_id(nama_lengkap, tipe_user, instansi)';
-          break;
-        case 'pengajuan_inventaris':
-          query = '*, pemohon:profiles!user_id(nama_lengkap), katalog_inventaris(nama_barang)';
-          break;
+      const res = await fetch(`/api/superadmin/export?table=${tableName}`);
+      const json = await res.json();
+
+      if (!json.success) {
+        throw new Error(json.message);
       }
 
-      const { data, error } = await supabase.from(tableName).select(query);
-      
-      if (error) throw error;
+      const data = json.data;
+      const profilesMap = json.profilesMap || {};
+
       if (!data || data.length === 0) {
         alert(`Tabel ${label} masih kosong.`);
         setLoadingTable(null);
         return;
       }
 
-      // =========================================================================
-      // RESTRUKTURISASI DATA MATANG & RAPI (Hanya Pilih Kolom yang Penting)
-      // =========================================================================
-      const cleanData = data.map(row => {
-        
+      const cleanData = data.map((row: any) => {
         switch(tableName) {
           case 'profiles':
             return {
@@ -127,48 +105,72 @@ export default function DatabaseExportPanel() {
               'Status Reservasi': row.status_reservasi,
               'Waktu Mulai Pengajuan (WIB)': formatKeWIB(row.waktu_mulai_rencana),
               'Waktu Selesai Pengajuan (WIB)': formatKeWIB(row.waktu_selesai_rencana),
+              'Waktu Mulai Aktual (WIB)': formatKeWIB(row.waktu_mulai_aktual),
               'Waktu Selesai Aktual (WIB)': formatKeWIB(row.waktu_selesai_aktual),
               'Penilaian Kondisi Alat': row.rating_alat || '-',
               'Penilaian Layanan': row.rating_layanan || '-',
               'Saran & Masukan': row.ulasan_teks || '-'
             };
 
-          case 'logbook_penggunaan':
+          case 'logbook_penggunaan': {
             const resv = row.jadwal_reservasi;
+            const tglMulai = resv?.waktu_mulai_aktual || resv?.waktu_mulai_rencana;
+            const tglSelesai = resv?.waktu_selesai_aktual || resv?.waktu_selesai_rencana;
+
             return {
               'Nama Pemohon': resv?.pemohon?.nama_lengkap || '-',
               'Instansi Pemohon': resv?.pemohon?.instansi || '-',
               'Nama Alat': resv?.katalog_alat?.nama_alat || '-',
               'Lokasi Alat': resv?.katalog_alat?.lokasi || '-',
-              'Jadwal Pemakaian': `${formatKeWIB(resv?.waktu_mulai_rencana)} s/d ${formatKeWIB(resv?.waktu_selesai)}`,
+              'Jadwal Pemakaian': `${formatKeWIB(tglMulai)} s/d ${formatKeWIB(tglSelesai)}`,
               'Kondisi Alat Awal': row.kondisi_awal,
               'Kondisi Alat Akhir': row.kondisi_akhir,
               'Catatan / Kendala': row.catatan_kendala || '-',
-              // Mengubah format JSON parameter alat menjadi string list yang mudah dibaca (misal: "Suhu: 30C | Tekanan: 1atm")
               'Parameter Spesifik Alat': row.parameter_alat ? Object.entries(row.parameter_alat).map(([k, v]) => `${k}: ${v}`).join(' | ') : '-',
               'Waktu Pengisian Logbook (WIB)': formatKeWIB(row.created_at)
             };
+          }
 
           case 'laporan_k3':
+            const pelapor = profilesMap[row.user_id || row.pelapor_id];
             return {
-              'Pelapor': row.pemohon?.nama_lengkap || '-',
-              'Tipe Pelapor': row.pemohon?.tipe_user || '-',
-              'Kategori Insiden': row.kategori_insiden,
-              'Lokasi Kejadian': row.lokasi_kejadian,
+              'Pelapor': pelapor?.nama_lengkap || '-',
+              'Tipe Pelapor': pelapor?.tipe_user || '-',
+              'Jenis / Kategori Insiden': row.jenis_insiden || row.kategori_insiden || '-',
+              'Lokasi Kejadian': row.lokasi_kejadian || '-',
               'Waktu Kejadian (WIB)': formatKeWIB(row.waktu_kejadian),
-              'Deskripsi': row.deskripsi_kejadian,
-              'Status Penanganan': row.status_penanganan,
-              'Tindakan Admin': row.tindakan_diambil || '-',
+              'Deskripsi Kronologi': row.deskripsi || row.deskripsi_kejadian || '-',
+              'Tindakan Pertama': row.tindakan_sementara || '-',
+              'Status Penanganan': row.status_penanganan || 'Dilaporkan',
               'Waktu Pelaporan (WIB)': formatKeWIB(row.created_at)
+            };
+
+          case 'pengajuan_bebas_lab': // <- Mapper khusus pengajuan_bebas_lab
+            return {
+              'Nama Pemohon': row.pemohon?.nama_lengkap || '-',
+              'Tipe Pemohon': row.pemohon?.tipe_user || '-',
+              'Instansi': row.pemohon?.instansi || '-',
+              'Peneliti Pendamping (Host)': row.host?.nama_lengkap || '-',
+              'Tanggal Selesai Riset': row.tanggal_selesai || '-',
+              'Cek Kebersihan Area': row.cek_kebersihan ? 'Sudah' : 'Belum',
+              'Cek Alat & Bahan': row.cek_alat_bahan ? 'Sudah' : 'Belum',
+              'Cek Data & Laporan': row.cek_data_laporan ? 'Sudah' : 'Belum',
+              'Persetujuan Host': row.persetujuan_host || '-',
+              'Persetujuan Admin': row.persetujuan_admin || '-',
+              'Status Pengajuan': row.status_pengajuan || '-',
+              'Catatan Admin': row.catatan_admin || '-',
+              'Waktu Pengajuan (WIB)': formatKeWIB(row.created_at)
             };
 
           case 'pengajuan_lembur':
             return {
+              'No. Surat': row.nomor_surat || '-',
               'Nama Pemohon': row.pemohon?.nama_lengkap || '-',
               'Tipe Pemohon': row.pemohon?.tipe_user || '-',
+              'Judul Penelitian': row.judul_penelitian || '-',
               'Tanggal Lembur': row.tanggal_lembur,
-              'Jam Lembur': `${row.jam_mulai} - ${row.jam_selesai}`,
-              'Alasan / Keperluan': row.alasan_lembur,
+              'Jam Lembur': `${row.waktu_mulai?.slice(0, 5) || '-'} - ${row.waktu_selesai?.slice(0, 5) || '-'} WIB`,
+              'Alasan / Keperluan': row.tujuan_lembur || row.alasan_lembur || '-',
               'Status Pengajuan': row.status_pengajuan,
               'Waktu Pengajuan (WIB)': formatKeWIB(row.created_at)
             };
@@ -177,32 +179,19 @@ export default function DatabaseExportPanel() {
             return {
               'Nama Pemohon': row.pemohon?.nama_lengkap || '-',
               'Tipe Pemohon': row.pemohon?.tipe_user || '-',
-              'Tgl Awal Riset': row.tanggal_awal_riset,
-              'Tgl Selesai Saat Ini': row.tanggal_selesai_lama,
-              'Permintaan Tgl Baru': row.tanggal_selesai_baru,
-              'Alasan Perpanjangan': row.alasan_perpanjangan,
-              'Status Pengajuan': row.status_pengajuan,
-              'Waktu Pengajuan (WIB)': formatKeWIB(row.created_at)
-            };
-
-          case 'pengajuan_selesai_riset':
-            return {
-              'Nama Pemohon': row.pemohon?.nama_lengkap || '-',
-              'Instansi': row.pemohon?.instansi || '-',
-              'Status Loker': row.kunci_loker_kembali ? 'Selesai' : 'Belum Selesai',
-              'Status Bahan Kimia': row.bahan_kimia_kembali ? 'Selesai' : 'Belum Selesai',
-              'Status Alat Kaca': row.alat_kaca_kembali ? 'Selesai' : 'Belum Selesai',
-              'Catatan / Tanggungan': row.catatan || '-',
+              'Tgl Selesai Saat Ini': row.tanggal_berakhir_lama || row.tanggal_selesai_lama || '-',
+              'Permintaan Tgl Baru': row.tanggal_berakhir_baru || row.tanggal_selesai_baru || '-',
+              'Alasan Perpanjangan': row.alasan_perpanjangan || '-',
               'Status Pengajuan': row.status_pengajuan,
               'Waktu Pengajuan (WIB)': formatKeWIB(row.created_at)
             };
 
           case 'pengajuan_inventaris':
+            const pem = profilesMap[row.user_id];
             return {
-              'Nama Pemohon': row.pemohon?.nama_lengkap || '-',
+              'Nama Pemohon': pem?.nama_lengkap || row.pemohon?.nama_lengkap || '-',
               'Nama Barang': row.katalog_inventaris?.nama_barang || '-',
-              'Jumlah Diminta': `${row.jumlah_diminta} ${row.satuan}`,
-              'Keperluan': row.keperluan || '-',
+              'Jumlah Diminta': `${row.jumlah_diminta || 0}`,
               'Status Pengajuan': row.status_pengajuan,
               'Waktu Pengajuan (WIB)': formatKeWIB(row.created_at)
             };

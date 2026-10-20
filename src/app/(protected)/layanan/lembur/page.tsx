@@ -208,7 +208,7 @@ export default function PengajuanLemburPage() {
           {/* HINT K3 PERSYARATAN LEMBUR */}
           <div className="p-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 rounded-xl text-[11px] text-amber-800 dark:text-amber-300 flex items-start gap-2">
             <span>🛡️</span>
-            <span><strong>Ketentuan K3:</strong> Wajib menambahkan minimal 1 Mahasiswa ATAU 1 Pendamping Pengelola Lab di bawah ini (tidak diperbolehkan berada di lab sendirian).</span>
+            <span><strong>Ketentuan K3:</strong> Wajib menambahkan minimal 1 Mahasiswa ATAU 1 Periset Pendamping atau Pengelola Lab jika diperlukan di bawah ini (tidak diperbolehkan berada di lab sendirian).</span>
           </div>
 
           {/* DAFTAR MAHASISWA (HANYA MENAMPILKAN EKSTERNAL / MAHASISWA) */}
@@ -271,7 +271,7 @@ export default function PengajuanLemburPage() {
 
             {pendamping.length === 0 && (
               <p className="text-xs text-slate-400 italic bg-slate-50 dark:bg-slate-800/30 p-3 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
-                Belum ada pendamping pengelola lab ditambahkan.
+                Belum ada periset pendamping atau pengelola lab ditambahkan.
               </p>
             )}
 

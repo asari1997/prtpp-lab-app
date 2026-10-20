@@ -1,6 +1,7 @@
 // src/app/(protected)/superadmin/analitik/page.tsx
 import { createClient } from '../../../../lib/supabase/server';
 import { redirect } from 'next/navigation';
+import ExportPdfButton from './ExportPdfButton';
 import Link from 'next/link';
 
 export const dynamic = 'force-dynamic';
@@ -251,27 +252,31 @@ export default async function DeepAnalyticsPage(props: { searchParams: SearchPar
           </p>
         </div>
 
-        {/* SELECTOR FILTER PERIODE WAKTU */}
-        <div className="flex flex-wrap items-center gap-2 bg-slate-100 dark:bg-slate-800/80 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-700/60 w-full lg:w-auto">
-          {[
-            { key: '7d', label: '7 Hari' },
-            { key: '30d', label: '30 Hari' },
-            { key: 'this_month', label: 'Bulan Ini' },
-            { key: 'this_year', label: 'Tahun Ini' },
-            { key: 'all', label: 'Semua' }
-          ].map(p => (
-            <Link
-              key={p.key}
-              href={`/superadmin/analitik?period=${p.key}`}
-              className={`flex-1 lg:flex-initial px-3.5 py-1.5 text-xs font-extrabold rounded-xl text-center transition-all ${
-                period === p.key
-                  ? 'bg-blue-600 text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-              }`}
-            >
-              {p.label}
-            </Link>
-          ))}
+        {/* TOMBOL PDF & FILTER SEJAJAR SECARA RESPONSUS DENGAN WAP INLINE */}
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 w-full lg:w-auto">
+          <ExportPdfButton period={period} />
+
+          <div className="flex flex-wrap items-center gap-1.5 bg-slate-100 dark:bg-slate-800/80 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-700/60 w-full sm:w-auto">
+            {[
+              { key: '7d', label: '7 Hari' },
+              { key: '30d', label: '30 Hari' },
+              { key: 'this_month', label: 'Bulan Ini' },
+              { key: 'this_year', label: 'Tahun Ini' },
+              { key: 'all', label: 'Semua' }
+            ].map(p => (
+              <Link
+                key={p.key}
+                href={`/superadmin/analitik?period=${p.key}`}
+                className={`flex-1 sm:flex-initial px-3 py-1.5 text-xs font-extrabold rounded-xl text-center transition-all ${
+                  period === p.key
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                {p.label}
+              </Link>
+            ))}
+          </div>
         </div>
       </div>
 

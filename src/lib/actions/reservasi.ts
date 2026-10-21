@@ -28,7 +28,7 @@ export async function submitReservasi(formData: FormData) {
   if (poin < 30) {
     return { 
       success: false, 
-      message: 'Sistem menolak reservasi: Akun Anda ditangguhkan sementara karena reputasi kedisiplinan di bawah 30. Silakan menghadap Admin Lab.' 
+      message: 'Sistem menolak reservasi: Akun Anda ditangguhkan sementara karena reputasi kedisiplinan di bawah 30. Silakan menghadap Koordinator Utama Lab.' 
     };
   }
 

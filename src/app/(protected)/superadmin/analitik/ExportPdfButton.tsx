@@ -22,7 +22,6 @@ export default function ExportPdfButton({ period = '30d' }: ExportPdfButtonProps
   const [startDate, setStartDate] = useState<string>('');
   const [endDate, setEndDate] = useState<string>('');
 
-  // 1. MENCEGAH HYDRATION MISMATCH DENGAN PATTERN MOUNTED GUARD
   useEffect(() => {
     setIsMounted(true);
     setPresetPeriod(period);
@@ -31,7 +30,6 @@ export default function ExportPdfButton({ period = '30d' }: ExportPdfButtonProps
     setSelectedYear(String(now.getFullYear()));
   }, [period]);
 
-  // Helper fungsi untuk memuat gambar Base64 beserta rasio dimensinya
   const loadImageAsBase64 = (url: string): Promise<{ base64: string; width: number; height: number }> => {
     return new Promise((resolve, reject) => {
       const img = new Image();
@@ -49,7 +47,7 @@ export default function ExportPdfButton({ period = '30d' }: ExportPdfButtonProps
             height: img.height
           });
         } else {
-          reject(new Error('Gagal memuat konteks canvas gambar'));
+          reject(new Error('Gagal memuat canvas'));
         }
       };
       img.onerror = (err) => reject(err);
@@ -63,9 +61,8 @@ export default function ExportPdfButton({ period = '30d' }: ExportPdfButtonProps
       const params = new URLSearchParams();
       params.append('mode', mode);
 
-      if (mode === 'preset') {
-        params.append('period', presetPeriod);
-      } else if (mode === 'monthly') {
+      if (mode === 'preset') params.append('period', presetPeriod);
+      else if (mode === 'monthly') {
         params.append('month', selectedMonth);
         params.append('year', selectedYear);
       } else if (mode === 'custom_range') {
@@ -78,7 +75,6 @@ export default function ExportPdfButton({ period = '30d' }: ExportPdfButtonProps
         params.append('endDate', endDate);
       }
 
-      // Memuat data API dan gambar TTE proporsional
       const [res, tteImageData] = await Promise.all([
         fetch(`/api/superadmin/analitik/pdf-data?${params.toString()}`),
         loadImageAsBase64('https://i.ibb.co.com/DD6yy5zk/tte-BRIN.png').catch(() => null)
@@ -91,7 +87,7 @@ export default function ExportPdfButton({ period = '30d' }: ExportPdfButtonProps
 
       const doc = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
 
-      // Kop & Header Laporan
+      // HEADER LAPORAN UTAMA
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(13);
       doc.text('LAPORAN PEMANFAATAN FASILITAS LABORATORIUM', 105, 15, { align: 'center' });
@@ -101,31 +97,31 @@ export default function ExportPdfButton({ period = '30d' }: ExportPdfButtonProps
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8.5);
       doc.text(`Periode Laporan: ${periodLabel} (${totalHariKerja} Hari Kerja)`, 105, 26, { align: 'center' });
-      doc.text(`Asumsi Kapasitas Maksimum: 7,5 Jam / Hari Kerja (Senin - Jumat)`, 105, 30, { align: 'center' });
+      doc.text(`Kapasitas Dihitung Khusus Peralatan Berstatus 'Tersedia' (7,5 Jam / Hari Kerja)`, 105, 30, { align: 'center' });
       doc.setLineWidth(0.5);
       doc.line(14, 33, 196, 33);
 
       let currentY = 38;
 
+      // RINGKASAN REKAPITULASI PER LOKASI
       locationsData.forEach((loc: any, idx: number) => {
         if (currentY > 220) {
           doc.addPage();
           currentY = 15;
         }
 
-        // Judul Lokasi + Status Alat
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(9.5);
-        const detailStatus = `(${loc.jumlah_alat} Alat Terdaftar: ${loc.status_tersedia} Tersedia, ${loc.status_perbaikan} Perbaikan, ${loc.status_rusak} Rusak)`;
+        const detailStatus = `(${loc.jumlah_alat} Total Alat: ${loc.status_tersedia} Tersedia, ${loc.status_perbaikan} Perbaikan, ${loc.status_rusak} Rusak)`;
         doc.text(`${idx + 1}. ${loc.nama_lokasi} ${detailStatus}`, 14, currentY);
         currentY += 3.5;
 
         autoTable(doc, {
           startY: currentY,
-          head: [['Indikator Pemakaian', 'Kapasitas Maksimal', 'Realisasi / Hasil']],
+          head: [['Indikator Pemakaian', 'Kapasitas Maksimal (Alat Tersedia)', 'Realisasi Penggunaan']],
           body: [
             ['Jumlah Jam Penggunaan', `${loc.kapasitas_jam_max.toLocaleString('id-ID')} Jam`, `${loc.realisasi_jam.toLocaleString('id-ID')} Jam`],
-            ['Jumlah Pengguna (Kelompok Riset)', `${loc.total_kelris_terdaftar} Kelris`, `${loc.kelris_aktif_list.length} Kelris Aktif`]
+            ['Jumlah Kelompok Riset Pengguna', `${loc.total_kelris_terdaftar} Kelris Terdaftar`, `${loc.kelris_aktif_list.length} Kelris Aktif`]
           ],
           theme: 'grid',
           headStyles: { fillColor: [30, 41, 59], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8 },
@@ -136,7 +132,6 @@ export default function ExportPdfButton({ period = '30d' }: ExportPdfButtonProps
         // @ts-ignore
         currentY = doc.lastAutoTable.finalY + 3.5;
 
-        // Wrap Text List Kelris
         if (loc.kelris_aktif_list.length > 0) {
           doc.setFont('helvetica', 'italic');
           doc.setFontSize(7.5);
@@ -149,12 +144,12 @@ export default function ExportPdfButton({ period = '30d' }: ExportPdfButtonProps
         }
       });
 
-      // Area Tanda Tangan & TTE BRIN
-      if (currentY > 225) {
+      // TANDA TANGAN KEPALA LAB
+      if (currentY > 220) {
         doc.addPage();
         currentY = 20;
       }
-      currentY += 6;
+      currentY += 5;
 
       const tglCetak = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
       doc.setFont('helvetica', 'normal');
@@ -164,9 +159,8 @@ export default function ExportPdfButton({ period = '30d' }: ExportPdfButtonProps
 
       let nextY = currentY + 7;
 
-      // MENJAGA ASPECT RATIO GAMBAR ASLI TTE BRIN TANPA DISTORSI / STRETCHING
       if (tteImageData) {
-        const targetWidthMM = 40; // Lebar standar TTE di PDF
+        const targetWidthMM = 40;
         const aspectRatio = tteImageData.height / tteImageData.width;
         const targetHeightMM = targetWidthMM * aspectRatio;
 
@@ -176,11 +170,71 @@ export default function ExportPdfButton({ period = '30d' }: ExportPdfButtonProps
         nextY += 18;
       }
 
-      // Nama & NIP Kepala Lab
       doc.setFont('helvetica', 'bold');
       doc.text(namaKepalaLab, 135, nextY);
       doc.setFont('helvetica', 'normal');
       doc.text(`NIP. ${nipKepalaLab}`, 135, nextY + 4);
+
+      // SEKSI LAMPIRAN: DETAIL PERALATAN
+      if (locationsData.some((loc: any) => loc.daftar_alat_detailed?.length > 0)) {
+        doc.addPage();
+        currentY = 15;
+
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(11);
+        doc.text('LAMPIRAN: RINCIAN UTILISASI PERALATAN LABORATORIUM', 14, currentY);
+        doc.setFontSize(8.5);
+        doc.setFont('helvetica', 'normal');
+        doc.text(`Rincian kapasitas, waktu pemesanan (booking), realisasi penggunaan, dan tingkat pemanfaatan instrumen.`, 14, currentY + 4.5);
+        
+        currentY += 9;
+
+        locationsData.forEach((loc: any) => {
+          if (!loc.daftar_alat_detailed || loc.daftar_alat_detailed.length === 0) return;
+
+          if (currentY > 240) {
+            doc.addPage();
+            currentY = 15;
+          }
+
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(9);
+          doc.text(`• Lokasi: ${loc.nama_lokasi}`, 14, currentY);
+          currentY += 3;
+
+          const tableBody = loc.daftar_alat_detailed.map((alat: any, i: number) => [
+            i + 1,
+            alat.nama_alat,
+            alat.status_alat,
+            `${alat.kapasitas_max_jam} Jam`,
+            `${alat.total_jam_booking} Jam`,
+            `${alat.total_jam_realisasi} Jam`,
+            alat.keterangan_utilisasi
+          ]);
+
+          autoTable(doc, {
+            startY: currentY,
+            head: [['No', 'Nama Peralatan', 'Status', 'Kapasitas Max', 'Total Booking', 'Realisasi', 'Tingkat Utilisasi']],
+            body: tableBody,
+            theme: 'striped',
+            headStyles: { fillColor: [51, 65, 85], textColor: [255, 255, 255], fontSize: 7.5, fontStyle: 'bold' },
+            bodyStyles: { fontSize: 7 },
+            columnStyles: {
+              0: { cellWidth: 8 },
+              1: { cellWidth: 55 },
+              2: { cellWidth: 22 },
+              3: { cellWidth: 24 },
+              4: { cellWidth: 24 },
+              5: { cellWidth: 22 },
+              6: { cellWidth: 27, fontStyle: 'bold' }
+            },
+            margin: { left: 14, right: 14 },
+          });
+
+          // @ts-ignore
+          currentY = doc.lastAutoTable.finalY + 6;
+        });
+      }
 
       doc.save(`Laporan_Pemanfaatan_Lab_${periodLabel.replace(/[\s\/,]/g, '_')}.pdf`);
       setShowModal(false);
@@ -192,12 +246,14 @@ export default function ExportPdfButton({ period = '30d' }: ExportPdfButtonProps
     }
   };
 
-  // Render placeholder statis jika belum mounted untuk menjamin HTML Server = HTML Client
+  // 100% IDENTIK ANTARA SSR DAN CLIENT HYDRATION UNTUK MENCEGAH HYDRATION ERROR
+  const buttonClassName = "px-4 py-2 bg-rose-600 hover:bg-rose-700 active:scale-95 text-white rounded-xl font-bold text-xs flex items-center gap-2 shadow-sm transition-all whitespace-nowrap shrink-0";
+
   if (!isMounted) {
     return (
       <button
         suppressHydrationWarning
-        className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold text-xs flex items-center gap-2 shadow-sm whitespace-nowrap shrink-0 opacity-90"
+        className={buttonClassName}
       >
         <FileText className="w-4 h-4" />
         <span>Cetak PDF Laporan Lab</span>
@@ -210,7 +266,7 @@ export default function ExportPdfButton({ period = '30d' }: ExportPdfButtonProps
       <button
         suppressHydrationWarning
         onClick={() => setShowModal(true)}
-        className="px-4 py-2 bg-rose-600 hover:bg-rose-700 active:scale-95 text-white rounded-xl font-bold text-xs flex items-center gap-2 shadow-sm transition-all whitespace-nowrap shrink-0"
+        className={buttonClassName}
       >
         <FileText className="w-4 h-4" />
         <span>Cetak PDF Laporan Lab</span>

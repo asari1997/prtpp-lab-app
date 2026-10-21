@@ -286,7 +286,7 @@ Pusat Riset Teknologi dan Proses Pangan BRIN
 🧪 *Laboratorium yang Dipakai:*
 ${teksLab}
 
-👥 *Mahasiswa yang Mengikuti:*
+👥 *Mahasiswa/Bimbingan yang Mengikuti:*
 ${teksMahasiswa}
 
 🛡️ *Periset Pendamping/Pengelola Lab:*
@@ -315,14 +315,14 @@ _Menunggu verifikasi dan persetujuan melalui Portal ORPPLabGK._`;
     await kirimNotifikasiAdmin(
       'Pengajuan Lembur (F-BRIN-02-02) ⏰',
       `${profile?.nama_lengkap || 'Periset'} mengajukan izin lembur lab untuk ${tglFormatted}.`,
-      '/admin/lembur'
+      '/admin/layanan'
     );
   } catch (err) {
     console.error('Gagal push notif admin:', err);
   }
 
   revalidatePath('/dashboard');
-  revalidatePath('/admin/lembur');
+  revalidatePath('/admin/layanan');
   return { success: true };
 }
 
@@ -507,7 +507,6 @@ _Mohon bantuan petugas pengamanan untuk mencatat pada buku tamu pos jaga dan mel
   }
 
   revalidatePath('/dashboard');
-  revalidatePath('/admin/lembur');
   revalidatePath('/admin/layanan');
   revalidatePath('/admin');
   return { success: true };

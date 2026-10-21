@@ -264,17 +264,19 @@ export default function PanelPermintaanDanArsip({ myRequests, riwayatAlat, lembu
                         <span>Beritahukan ke Host/Ketua Kelris dan Tim Pengamanan</span>
                       </div>
 
-                      {/* TOMBOL UNDUH MINIMALIS */}
+                      {/* TOMBOL UNDUH - ISOLASI DATA PER ID PENGAJUAN */}
                       <SuratLemburPDF
+                        key={`pdf_lembur_${raw.id}`} // <- Menggunakan key unik per ID pengajuan
                         idPengajuan={raw.id}
                         data={{
+                          id: raw.id,
                           nama_pemohon: raw.profiles?.nama_lengkap || namaPemohon || 'Periset',
                           nip_pemohon: raw.profiles?.nip || raw.profiles?.nim_nik || '-',
                           no_hp_pemohon: raw.profiles?.no_hp || '-',
                           tipe_user: raw.profiles?.tipe_user || '',
                           satuan_kerja: raw.profiles?.asal_kelris || raw.profiles?.instansi || 'PRTPP BRIN',
                           judul_penelitian: raw.judul_penelitian || '-',
-                          tanggal_lembur: raw.tanggal_lembur,
+                          tanggal_lembur: String(raw.tanggal_lembur), // <- Paksa cast ke String independen
                           waktu_mulai: raw.waktu_mulai?.slice(0, 5) || '16:00',
                           waktu_selesai: raw.waktu_selesai?.slice(0, 5) || '20:00',
                           tujuan_lembur: raw.tujuan_lembur || '-',

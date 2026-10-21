@@ -27,42 +27,39 @@ interface Props {
 }
 
 const getAutoNomorSuratLembur = (nomorUrut?: string | number, tanggalLembur?: string) => {
-  // Ambil tanggal pengajuan lembur untuk Bulan Romawi & Tahun
   const targetDate = tanggalLembur ? new Date(tanggalLembur) : new Date();
   
   const year = targetDate.getFullYear();
   const romanMonths = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
-  const currentRomanMonth = romanMonths[targetDate.getMonth()];
+  const currentRomanMonth = romanMonths[isNaN(targetDate.getMonth()) ? new Date().getMonth() : targetDate.getMonth()];
 
-  // Jika nomorUrut sudah dalam format lengkap dari DB (misal "02/PRTPP/LEMBUR/IX/2026")
   if (typeof nomorUrut === 'string' && nomorUrut.includes('/')) {
     return nomorUrut;
   }
 
-  // Jika nomorUrut berisi angka (misal: 2, "2", atau 12)
   if (nomorUrut !== undefined && nomorUrut !== null && nomorUrut !== '' && nomorUrut !== 0) {
-    // String(nomorUrut).padStart(2, '0') mengubah 2 menjadi "02"
     const formattedNum = String(nomorUrut).padStart(2, '0');
     return `${formattedNum}/ORPPLABGK/LEMBUR/${currentRomanMonth}/${year}`;
   }
 
-  // Default jika belum ada nomor urut di DB
   return `01/ORPPLABGK/LEMBUR/${currentRomanMonth}/${year}`;
 };
 
 export default function SuratLemburPDF({ idPengajuan, data }: Props) {
-  // Cek apakah pemohon merupakan user eksternal
   const isEksternal = data.tipe_user?.toLowerCase().includes('eksternal');
   const labelIdentitas = isEksternal ? 'NIM / NIK' : 'NIP';
 
-  const nomorSuratFinal = getAutoNomorSuratLembur(data.nomor_surat);
+  const nomorSuratFinal = getAutoNomorSuratLembur(data.nomor_surat, data.tanggal_lembur);
 
   const [isGenerating, setIsGenerating] = useState(false);
   const [qrImageUrl, setQrImageUrl] = useState<string>('');
 
+  // ID DOM DINAMIS KHUSUS UNTUK MEMASTIKAN ISO-AKURASI PENGAJUAN
+  const elementDomId = `surat-f-brin-02-02-${idPengajuan}`;
+
   useEffect(() => {
     if (!idPengajuan) return;
-    const origin = window.location.origin;
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
     const verifyUrl = `${origin}/verify/lembur/${idPengajuan}`;
 
     QRCode.toDataURL(
@@ -78,11 +75,18 @@ export default function SuratLemburPDF({ idPengajuan, data }: Props) {
     setIsGenerating(true);
     try {
       const html2pdf = (await import('html2pdf.js')).default;
-      const element = document.getElementById('surat-f-brin-02-02');
+      // Mengambil elemen spesifik berbasis ID pengajuan unik
+      const element = document.getElementById(elementDomId);
+
+      if (!element) {
+        alert('Elemen template PDF tidak ditemukan.');
+        setIsGenerating(false);
+        return;
+      }
 
       const opt = {
         margin: [0.2, 0.4, 0.4, 0.4],
-        filename: `F-BRIN-02-02_Lembur_${data.nama_pemohon.replace(/\s+/g, '_')}.pdf`,
+        filename: `F-BRIN-02-02_Lembur_${(data.nama_pemohon || 'Periset').replace(/\s+/g, '_')}_${data.tanggal_lembur}.pdf`,
         image: { type: 'jpeg', quality: 1 },
         html2canvas: { scale: 4, useCORS: true, logging: false },
         jsPDF: { unit: 'in', format: 'a4', orientation: 'portrait' }
@@ -97,10 +101,9 @@ export default function SuratLemburPDF({ idPengajuan, data }: Props) {
     }
   };
 
-
   return (
-  <div>
-      {/* TOMBOL UNDUH MINIMALIS & SIMPEL */}
+    <div>
+      {/* TOMBOL UNDUH MINIMALIS */}
       <button 
         onClick={handleDownload} 
         disabled={isGenerating || !qrImageUrl} 
@@ -113,24 +116,22 @@ export default function SuratLemburPDF({ idPengajuan, data }: Props) {
         <span>{isGenerating ? 'Memproses...' : 'Unduh PDF'}</span>
       </button>
 
-      {/* TEMPLATE DOKUMEN F-BRIN-02-02 */}
+      {/* TEMPLATE DOKUMEN F-BRIN-02-02 DENGAN ID UNIK */}
       <div style={{ position: 'absolute', top: '-9999px', left: '-9999px' }}>
-        <div id="surat-f-brin-02-02" style={{ width: '730px', padding: '20px 25px', backgroundColor: '#FFFFFF', color: '#000000', fontFamily: 'Arial, sans-serif', fontSize: '11px', lineHeight: '1.4' }}>
+        <div id={elementDomId} style={{ width: '730px', padding: '20px 25px', backgroundColor: '#FFFFFF', color: '#000000', fontFamily: 'Arial, sans-serif', fontSize: '11px', lineHeight: '1.4' }}>
           
           {/* HEADER DOKUMEN */}
           <div 
             style={{ 
               display: 'flex', 
               justifyContent: 'space-between', 
-              alignItems: 'center', // Center vertikal logo, teks, dan box kanan
+              alignItems: 'center',
               borderBottom: '2.5px solid #000', 
               paddingBottom: '8px', 
               marginBottom: '16px' 
             }}
           >
-            {/* SISI KIRI: LOGO & NAMA INSTANSI */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              {/* Logo diperkecil & proporsional */}
               <img 
                 src="https://i.ibb.co.com/9HXZwHbz/brin-191x256.png" 
                 alt="Logo BRIN" 
@@ -147,7 +148,6 @@ export default function SuratLemburPDF({ idPengajuan, data }: Props) {
               </div>
             </div>
 
-            {/* SISI KANAN: BOX KODE FORMULIR (CENTER VERTIKAL & HORIZONTAL) */}
             <div 
               style={{ 
                 display: 'flex', 
@@ -155,7 +155,7 @@ export default function SuratLemburPDF({ idPengajuan, data }: Props) {
                 justifyContent: 'center',
                 border: '1px solid #000', 
                 padding: '0 10px',
-                height: '26px', // Tinggi tetap agar presisi
+                height: '26px',
                 fontSize: '9px', 
                 fontWeight: 'bold',
                 letterSpacing: '0.5px'
@@ -170,7 +170,6 @@ export default function SuratLemburPDF({ idPengajuan, data }: Props) {
             <h1 style={{ fontSize: '12px', fontWeight: 'bold', textTransform: 'uppercase', margin: 0 }}>
               Formulir Permohonan Izin Menggunakan Lab/Proses/Preparasi/Workshop dan Fasilitas Lain Di Luar Jam Kerja
             </h1>
-            {/* OPSI LAIN: MENAMPILKAN NOMOR SURAT DI BAWAH JUDUL */}
             <p style={{ margin: '3px 0 0 0', fontSize: '10px', fontWeight: 'bold' }}>
               Nomor: {nomorSuratFinal}
             </p>
@@ -185,7 +184,6 @@ export default function SuratLemburPDF({ idPengajuan, data }: Props) {
                 <td>{data.nama_pemohon}</td>
               </tr>
               <tr>
-                {/* 👈 LABEL DINAMIS: NIM / NIK ATAU NIP */}
                 <td style={{ fontWeight: 'bold' }}>{labelIdentitas}</td>
                 <td>:</td>
                 <td>{data.nip_pemohon || '-'}</td>
@@ -209,7 +207,7 @@ export default function SuratLemburPDF({ idPengajuan, data }: Props) {
           </table>
 
           {/* TABEL MAHASISWA */}
-          <p style={{ fontWeight: 'bold', margin: '6px 0 4px 0' }}>Mahasiswa yang Mengikuti:</p>
+          <p style={{ fontWeight: 'bold', margin: '6px 0 4px 0' }}>Mahasiswa/Bimbingan yang Mengikuti:</p>
           <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '12px' }} border={1} cellPadding={4}>
             <thead>
               <tr style={{ backgroundColor: '#F1F5F9', textAlign: 'left' }}>
@@ -244,7 +242,9 @@ export default function SuratLemburPDF({ idPengajuan, data }: Props) {
               <tr>
                 <td style={{ width: '30%', fontWeight: 'bold' }}>Hari / Tanggal</td>
                 <td style={{ width: '2%' }}>:</td>
-                <td>{new Date(data.tanggal_lembur).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</td>
+                <td>
+                  {data.tanggal_lembur ? new Date(data.tanggal_lembur).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : '-'}
+                </td>
               </tr>
               <tr>
                 <td style={{ fontWeight: 'bold' }}>Pukul</td>
@@ -254,7 +254,7 @@ export default function SuratLemburPDF({ idPengajuan, data }: Props) {
             </tbody>
           </table>
 
-          {/* TABEL PERISET PENDAMPING/PENGELOLA LAB */}
+          {/* TABEL PERISET PENDAMPING */}
           <p style={{ fontWeight: 'bold', margin: '6px 0 4px 0' }}>Periset Pendamping <span style={{ fontSize: '8px', fontWeight: 'normal', fontStyle: 'italic' }}>*dari pengelola laboratorium jika diperlukan</span>:</p>
           <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '12px' }} border={1} cellPadding={4}>
             <thead>
@@ -319,9 +319,9 @@ export default function SuratLemburPDF({ idPengajuan, data }: Props) {
           </div>
 
           {/* BLOK TANDA TANGAN 3 KOLOM */}
-          <div style={{ display: 'flex', justifyBetween: 'space-between', textAlign: 'center', marginTop: '10px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', textAlign: 'center', marginTop: '10px' }}>
             
-            {/* TTE KETUA TIM / MANAJER LAB */}
+            {/* MANAJER LAB */}
             <div style={{ width: '32%' }}>
               <p style={{ margin: 0 }}>Menyetujui,</p>
               <p style={{ margin: '0 0 4px 0', fontWeight: 'bold' }}>Manajer Laboratorium</p>
@@ -338,7 +338,7 @@ export default function SuratLemburPDF({ idPengajuan, data }: Props) {
               <p style={{ margin: 0, fontSize: '9px', fontStyle: 'italic' }}>Verifikasi Sistem Operasional</p>
             </div>
 
-            {/* PEMOHON (SIVITAS/PEMBIMBING) */}
+            {/* PEMOHON */}
             <div style={{ width: '32%' }}>
               <p style={{ margin: 0 }}>Pemohon,</p>
               <p style={{ margin: '0 0 4px 0', fontWeight: 'bold' }}>Sivitas / Pembimbing BRIN</p>

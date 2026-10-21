@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { submitLembur } from '../../../../lib/actions/layanan';
+import { Search, Loader2, X } from 'lucide-react';
 
 interface UserProfile {
   id: string;
@@ -20,37 +21,63 @@ export default function PengajuanLemburPage() {
   const [today, setToday] = useState('');
   const router = useRouter();
 
-  // Master List User dari Database untuk Autocomplete
-  const [dbUsers, setDbUsers] = useState<UserProfile[]>([]);
+  // Reference untuk Click Outside
+  const searchContainerRef = useRef<HTMLDivElement>(null);
 
-  // State Form Dinamis (Dimulai dengan array kosong agar opsional diisi)
+  // State Search User Dinamis
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<UserProfile[]>([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const [activeSearchIndex, setActiveSearchIndex] = useState<{ type: 'mhs' | 'pnd'; idx: number } | null>(null);
+
+  // State Form Dinamis
   const [labs, setLabs] = useState<string>(['']);
   const [mahasiswa, setMahasiswa] = useState<{ nama: string; nim: string; no_hp: string }[]>([]);
   const [pendamping, setPendamping] = useState<{ nama: string; nip: string; no_hp: string }[]>([]);
 
-  // Hindari Hydration Mismatch dengan mengeset tanggal & mounting di client
   useEffect(() => {
     setIsMounted(true);
-    
-    // Ambil tanggal lokal browser (WIB)
     const now = new Date();
     const localDate = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
       .toISOString()
       .split('T')[0];
     setToday(localDate);
+  }, []);
 
-    // Fetch daftar user
-    async function loadUsers() {
-      try {
-        const res = await fetch('/api/users/search?q=');
-        const json = await res.json();
-        if (json.success) setDbUsers(json.data);
-      } catch (err) {
-        console.error('Gagal mengambil data user:', err);
+  // EVENT LISTENER: TUTUP POPUP SAAT KLIK DI LUAR KOLOM PENCARIAN
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (searchContainerRef.current && !searchContainerRef.current.contains(event.target as Node)) {
+        setActiveSearchIndex(null);
+        setSearchResults([]);
       }
     }
-    loadUsers();
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
+
+  // Fetch Live Search User Khusus per Tipe
+  useEffect(() => {
+    if (!activeSearchIndex) return;
+
+    const timer = setTimeout(async () => {
+      setIsSearching(true);
+      try {
+        const userType = activeSearchIndex.type === 'mhs' ? 'eksternal' : 'internal';
+        const res = await fetch(
+          `/api/users/search?q=${encodeURIComponent(searchQuery)}&type=${userType}`
+        );
+        const json = await res.json();
+        if (json.success) setSearchResults(json.data);
+      } catch (err) {
+        console.error('Gagal mencari user:', err);
+      } finally {
+        setIsSearching(false);
+      }
+    }, 250);
+
+    return () => clearTimeout(timer);
+  }, [searchQuery, activeSearchIndex]);
 
   // Handlers Lab
   const addLab = () => setLabs([...labs, '']);
@@ -63,18 +90,6 @@ export default function PengajuanLemburPage() {
 
   // Handlers Mahasiswa
   const addMahasiswa = () => setMahasiswa([...mahasiswa, { nama: '', nim: '', no_hp: '' }]);
-  const selectMahasiswaFromDb = (idx: number, userId: string) => {
-    const selected = dbUsers.find(u => u.id === userId);
-    if (!selected) return;
-
-    const newMhs = [...mahasiswa];
-    newMhs[idx] = {
-      nama: selected.nama_lengkap || '',
-      nim: selected.nim_nik || selected.nip || '-',
-      no_hp: selected.no_hp || '-'
-    };
-    setMahasiswa(newMhs);
-  };
   const updateMahasiswa = (idx: number, field: string, val: string) => {
     const newMhs = [...mahasiswa];
     newMhs[idx] = { ...newMhs[idx], [field]: val };
@@ -84,18 +99,6 @@ export default function PengajuanLemburPage() {
 
   // Handlers Pendamping
   const addPendamping = () => setPendamping([...pendamping, { nama: '', nip: '', no_hp: '' }]);
-  const selectPendampingFromDb = (idx: number, userId: string) => {
-    const selected = dbUsers.find(u => u.id === userId);
-    if (!selected) return;
-
-    const newPnd = [...pendamping];
-    newPnd[idx] = {
-      nama: selected.nama_lengkap || '',
-      nip: selected.nip || selected.nim_nik || '-',
-      no_hp: selected.no_hp || '-'
-    };
-    setPendamping(newPnd);
-  };
   const updatePendamping = (idx: number, field: string, val: string) => {
     const newPnd = [...pendamping];
     newPnd[idx] = { ...newPnd[idx], [field]: val };
@@ -103,25 +106,40 @@ export default function PengajuanLemburPage() {
   };
   const removePendamping = (idx: number) => setPendamping(pendamping.filter((_, i) => i !== idx));
 
-  // Pemisahan User Berdasarkan Tipe
-  const userEksternal = dbUsers.filter(u => {
-    const tipe = (u.tipe_user || '').toLowerCase();
-    return tipe.includes('eksternal') || tipe.includes('mahasiswa');
-  });
+  // Pilih User dari Hasil Search
+  const selectUser = (user: UserProfile) => {
+    if (!activeSearchIndex) return;
 
-  const userInternal = dbUsers.filter(u => {
-    const tipe = (u.tipe_user || '').toLowerCase();
-    return !tipe.includes('eksternal') && !tipe.includes('mahasiswa');
-  });
+    if (activeSearchIndex.type === 'mhs') {
+      const newMhs = [...mahasiswa];
+      newMhs[activeSearchIndex.idx] = {
+        nama: user.nama_lengkap || '',
+        nim: user.nim_nik || user.nip || '-',
+        no_hp: user.no_hp || '-'
+      };
+      setMahasiswa(newMhs);
+    } else {
+      const newPnd = [...pendamping];
+      newPnd[activeSearchIndex.idx] = {
+        nama: user.nama_lengkap || '',
+        nip: user.nip || user.nim_nik || '-',
+        no_hp: user.no_hp || '-'
+      };
+      setPendamping(newPnd);
+    }
+
+    // Reset Search
+    setActiveSearchIndex(null);
+    setSearchQuery('');
+    setSearchResults([]);
+  };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
-    // Filter daftar terisi
     const validMahasiswa = mahasiswa.filter(m => m.nama.trim() !== '');
     const validPendamping = pendamping.filter(p => p.nama.trim() !== '');
 
-    // ATURAN KESELAMATAN K3: Tidak boleh lembur sendirian
     if (validMahasiswa.length === 0 && validPendamping.length === 0) {
       alert('⚠️ Sesuai standar K3 laboratorium, periset tidak diperbolehkan lembur sendirian. Harap tambahkan minimal 1 Anggota Mahasiswa ATAU 1 Pendamping Lab.');
       return;
@@ -208,44 +226,69 @@ export default function PengajuanLemburPage() {
           {/* HINT K3 PERSYARATAN LEMBUR */}
           <div className="p-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 rounded-xl text-[11px] text-amber-800 dark:text-amber-300 flex items-start gap-2">
             <span>🛡️</span>
-            <span><strong>Ketentuan K3:</strong> Wajib menambahkan minimal 1 Mahasiswa ATAU 1 Periset Pendamping atau Pengelola Lab jika diperlukan di bawah ini (tidak diperbolehkan berada di lab sendirian).</span>
+            <span><strong>Ketentuan K3:</strong> Wajib menambahkan minimal 1 Mahasiswa ATAU 1 Periset Pendamping/Pengelola Lab.</span>
           </div>
 
-          {/* DAFTAR MAHASISWA (HANYA MENAMPILKAN EKSTERNAL / MAHASISWA) */}
+          {/* DAFTAR MAHASISWA (KHUSUS EKSTERNAL) */}
           <div className="space-y-3">
             <div className="flex justify-between items-center">
-              <label className="text-xs font-bold text-slate-700 dark:text-slate-300">Anggota Mahasiswa yang Mengikuti</label>
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-300">Mahasiswa/Bimbingan yang Mengikuti</label>
               <button type="button" onClick={addMahasiswa} className="text-xs font-bold text-indigo-600 hover:underline">+ Tambah Mahasiswa</button>
             </div>
 
             {mahasiswa.length === 0 && (
               <p className="text-xs text-slate-400 italic bg-slate-50 dark:bg-slate-800/30 p-3 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
-                Belum ada mahasiswa ditambahkan. Klik tombol di atas jika ada mahasiswa yang mendampingi.
+                Belum ada mahasiswa/bimbingan ditambahkan. Klik "+ Tambah Mahasiswa" jika ada.
               </p>
             )}
 
             {mahasiswa.map((m, idx) => (
               <div key={idx} className="bg-slate-50 dark:bg-slate-800/20 p-3 rounded-xl border border-slate-100 dark:border-slate-800 space-y-2">
-                <select 
-                  onChange={(e) => selectMahasiswaFromDb(idx, e.target.value)} 
-                  className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs dark:bg-slate-950 font-medium text-slate-800 dark:text-slate-200"
-                >
-                  <option value="">-- Pilih dari Database Mahasiswa / Eksternal --</option>
-                  <optgroup label="User Eksternal / Mahasiswa">
-                    {userEksternal.map(u => (
-                      <option key={u.id} value={u.id}>
-                        {u.nama_lengkap} ({u.nim_nik || u.nip || 'NIM -'})
-                      </option>
-                    ))}
-                  </optgroup>
-                  <optgroup label="User Lainnya">
-                    {userInternal.map(u => (
-                      <option key={u.id} value={u.id}>
-                        {u.nama_lengkap} ({u.nip || 'NIP -'})
-                      </option>
-                    ))}
-                  </optgroup>
-                </select>
+                <div className="relative" ref={activeSearchIndex?.type === 'mhs' && activeSearchIndex.idx === idx ? searchContainerRef : null}>
+                  <div className="flex items-center gap-2 bg-white dark:bg-slate-950 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700">
+                    <Search className="w-3.5 h-3.5 text-slate-400" />
+                    <input
+                      type="text"
+                      placeholder="Cari nama/NIM mahasiswa atau bimbingan..."
+                      value={activeSearchIndex?.type === 'mhs' && activeSearchIndex.idx === idx ? searchQuery : ''}
+                      onFocus={() => {
+                        setActiveSearchIndex({ type: 'mhs', idx });
+                        setSearchQuery('');
+                      }}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="w-full text-xs bg-transparent outline-none text-slate-800 dark:text-slate-200"
+                    />
+                    {isSearching && <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-500" />}
+                    {activeSearchIndex?.type === 'mhs' && activeSearchIndex.idx === idx && (
+                      <button
+                        type="button"
+                        onClick={() => { setActiveSearchIndex(null); setSearchResults([]); }}
+                        className="text-slate-400 hover:text-slate-600"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* POPUP HASIL MAHASISWA EKSTERNAL */}
+                  {activeSearchIndex?.type === 'mhs' && activeSearchIndex.idx === idx && searchResults.length > 0 && (
+                    <div className="absolute z-30 left-0 right-0 mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-xl max-h-52 overflow-y-auto text-xs divide-y divide-slate-100 dark:divide-slate-800">
+                      {searchResults.map(u => (
+                        <div
+                          key={u.id}
+                          onClick={() => selectUser(u)}
+                          className="p-2.5 hover:bg-amber-50 dark:hover:bg-amber-950/40 cursor-pointer transition flex justify-between items-center"
+                        >
+                          <div>
+                            <p className="font-bold text-slate-800 dark:text-slate-200">{u.nama_lengkap}</p>
+                            <p className="text-[10px] text-slate-400">{u.nim_nik || 'NIM -'} • <span className="text-amber-600 font-bold">{u.tipe_user}</span></p>
+                          </div>
+                          <span className="text-[10px] text-amber-600 font-bold bg-amber-50 dark:bg-amber-950 px-2 py-0.5 rounded">Pilih</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <input type="text" placeholder="Nama Mahasiswa" value={m.nama} onChange={(e) => updateMahasiswa(idx, 'nama', e.target.value)} className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs dark:bg-slate-950" />
@@ -259,51 +302,76 @@ export default function PengajuanLemburPage() {
             ))}
           </div>
 
-          {/* DAFTAR PENDAMPING (HANYA MENAMPILKAN INTERNAL / SIVITAS BRIN) */}
+          {/* DAFTAR PENDAMPING (KHUSUS INTERNAL) */}
           <div className="space-y-3">
             <div className="flex justify-between items-center">
               <div>
-                <label className="text-xs font-bold text-slate-700 dark:text-slate-300">Pendamping dari Pengelola Lab</label>
-                <p className="text-[10px] text-slate-400">*Sivitas/Periset BRIN pengelola kawasan</p>
+                <label className="text-xs font-bold text-slate-700 dark:text-slate-300">Periset Pendamping/Pengelola Lab</label>
+                <p className="text-[10px] text-slate-400">*Khusus Sivitas / Periset BRIN atau pengelola lab jika diperlukan</p>
               </div>
               <button type="button" onClick={addPendamping} className="text-xs font-bold text-emerald-600 hover:underline">+ Tambah Pendamping</button>
             </div>
 
             {pendamping.length === 0 && (
               <p className="text-xs text-slate-400 italic bg-slate-50 dark:bg-slate-800/30 p-3 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
-                Belum ada periset pendamping atau pengelola lab ditambahkan.
+                Belum ada periset pendamping/pengelola ditambahkan.
               </p>
             )}
 
             {pendamping.map((p, idx) => (
               <div key={idx} className="bg-slate-50 dark:bg-slate-800/20 p-3 rounded-xl border border-slate-100 dark:border-slate-800 space-y-2">
-                <select 
-                  onChange={(e) => selectPendampingFromDb(idx, e.target.value)} 
-                  className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs dark:bg-slate-950 font-medium text-slate-800 dark:text-slate-200"
-                >
-                  <option value="">-- Pilih dari Database Sivitas / Periset BRIN --</option>
-                  <optgroup label="Sivitas / Periset Internal BRIN">
-                    {userInternal.map(u => (
-                      <option key={u.id} value={u.id}>
-                        {u.nama_lengkap} ({u.nip || u.nim_nik || 'NIP -'})
-                      </option>
-                    ))}
-                  </optgroup>
-                  <optgroup label="User Lainnya">
-                    {userEksternal.map(u => (
-                      <option key={u.id} value={u.id}>
-                        {u.nama_lengkap} ({u.nim_nik || 'ID -'})
-                      </option>
-                    ))}
-                  </optgroup>
-                </select>
+                <div className="relative" ref={activeSearchIndex?.type === 'pnd' && activeSearchIndex.idx === idx ? searchContainerRef : null}>
+                  <div className="flex items-center gap-2 bg-white dark:bg-slate-950 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700">
+                    <Search className="w-3.5 h-3.5 text-slate-400" />
+                    <input
+                      type="text"
+                      placeholder="Cari nama/NIP periset internal BRIN..."
+                      value={activeSearchIndex?.type === 'pnd' && activeSearchIndex.idx === idx ? searchQuery : ''}
+                      onFocus={() => {
+                        setActiveSearchIndex({ type: 'pnd', idx });
+                        setSearchQuery('');
+                      }}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="w-full text-xs bg-transparent outline-none text-slate-800 dark:text-slate-200"
+                    />
+                    {isSearching && <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-500" />}
+                    {activeSearchIndex?.type === 'pnd' && activeSearchIndex.idx === idx && (
+                      <button
+                        type="button"
+                        onClick={() => { setActiveSearchIndex(null); setSearchResults([]); }}
+                        className="text-slate-400 hover:text-slate-600"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* POPUP HASIL PENDAMPING INTERNAL */}
+                  {activeSearchIndex?.type === 'pnd' && activeSearchIndex.idx === idx && searchResults.length > 0 && (
+                    <div className="absolute z-30 left-0 right-0 mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-xl max-h-52 overflow-y-auto text-xs divide-y divide-slate-100 dark:divide-slate-800">
+                      {searchResults.map(u => (
+                        <div
+                          key={u.id}
+                          onClick={() => selectUser(u)}
+                          className="p-2.5 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer transition flex justify-between items-center"
+                        >
+                          <div>
+                            <p className="font-bold text-slate-800 dark:text-slate-200">{u.nama_lengkap}</p>
+                            <p className="text-[10px] text-slate-400">{u.nip || 'NIP -'} • <span className="text-emerald-600 font-bold">{u.tipe_user}</span></p>
+                          </div>
+                          <span className="text-[10px] text-emerald-600 font-bold bg-emerald-50 dark:bg-emerald-950 px-2 py-0.5 rounded">Pilih</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <input type="text" placeholder="Nama Pendamping" value={p.nama} onChange={(e) => updatePendamping(idx, 'nama', e.target.value)} className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs dark:bg-slate-950" />
                   <input type="text" placeholder="NIP" value={p.nip} onChange={(e) => updatePendamping(idx, 'nip', e.target.value)} className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs dark:bg-slate-950" />
                   <div className="flex gap-1">
                     <input type="text" placeholder="No WhatsApp" value={p.no_hp} onChange={(e) => updatePendamping(idx, 'no_hp', e.target.value)} className="flex-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs dark:bg-slate-950" />
-                    <button type="button" onClick={() => removePendamping(idx)} className="text-rose-500 text-xs font-bold px-2">✕</button>
+                    <button type="button" onClick={() => removeMahasiswa(idx)} className="text-rose-500 text-xs font-bold px-2">✕</button>
                   </div>
                 </div>
               </div>

@@ -1,97 +1,215 @@
+// src/app/(protected)/admin/inventaris/AdminInventarisTable.tsx
 'use client';
 
 import { useState } from 'react';
-import EditStokModal from '../../dashboard/EditStokModal';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import QrCodeBahanModal from '../../dashboard/QrCodeBahanModal';
+import { deleteStokProyek } from '../../../../lib/actions/inventaris';
 
-export default function AdminInventarisTable({ seluruhStok }: { seluruhStok: any[] }) {
-  const [selectedItem, setSelectedItem] = useState<any>(null);
+interface AdminInventarisTableProps {
+  seluruhStok: any[];
+}
+
+export default function AdminInventarisTable({ seluruhStok }: AdminInventarisTableProps) {
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const router = useRouter();
+
+  const handleDelete = async (id: string, namaBarang: string) => {
+    const confirmed = window.confirm(
+      `Apakah Anda yakin ingin menghapus "${namaBarang}" dari katalog inventaris lab?`
+    );
+
+    if (!confirmed) return;
+
+    setDeletingId(id);
+    try {
+      const res = await deleteStokProyek(id);
+      if (res?.success) {
+        router.refresh();
+      } else {
+        alert(res?.message || 'Gagal menghapus barang.');
+      }
+    } catch {
+      alert('Terjadi kesalahan saat menghapus data.');
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   return (
-    <>
-      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden transition-colors duration-300">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 transition-colors">
-                <th className="p-5 text-xs font-bold text-slate-400 dark:text-slate-500 uppercase">Nama Barang</th>
-                <th className="p-5 text-xs font-bold text-slate-400 dark:text-slate-500 uppercase text-center">Kategori</th>
-                <th className="p-5 text-xs font-bold text-slate-400 dark:text-slate-500 uppercase">Kepemilikan</th>
-                <th className="p-5 text-xs font-bold text-slate-400 dark:text-slate-500 uppercase text-right">Stok Riil</th>
-                <th className="p-5 text-xs font-bold text-slate-400 dark:text-slate-500 uppercase text-center">Aksi</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800 transition-colors">
-              {seluruhStok?.map((item: any) => {
-                const isFasilitasLab = item.kategori_kepemilikan === 'Fasilitas Lab';
+    <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm transition-colors duration-300">
+      <div className="overflow-x-auto">
+        <table className="w-full text-left border-collapse">
+          <thead>
+            <tr className="border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 text-[11px] font-black uppercase text-slate-400 dark:text-slate-500 tracking-wider">
+              <th className="p-4 pl-6">Barang & Kategori</th>
+              <th className="p-4">Kepemilikan</th>
+              <th className="p-4">Lokasi Simpan</th>
+              <th className="p-4 text-right">Stok</th>
+              <th className="p-4 pr-6 text-center">Aksi</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+            {seluruhStok && seluruhStok.length > 0 ? (
+              seluruhStok.map((item: any) => {
+                const isDeleting = deletingId === item.id;
+                const stokMin = item.stok_minimum ?? 5;
+                const isMenipis = item.stok <= stokMin;
+
+                // PENGECEKAN TIPE KEPEMILIKAN
+                const isFasilitasLab =
+                  item.kategori_kepemilikan === 'Fasilitas Lab' ||
+                  !item.kategori_kepemilikan;
+
+                const namaPemilikFix =
+                  item.profiles?.nama_lengkap ||
+                  (isFasilitasLab ? 'Fasilitas Lab' : 'Periset Lab');
 
                 return (
-                  <tr key={item.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors duration-300 group">
-                    <td className="p-5">
-                      <p className="font-bold text-slate-800 dark:text-slate-100 text-sm transition-colors">{item.nama_barang}</p>
-                      <p className="text-[10px] text-slate-400 dark:text-slate-500 transition-colors">{item.lokasi_simpan || 'Lokasi tidak diatur'}</p>
-                    </td>
-                    <td className="p-5 text-center">
-                      <span className="px-2.5 py-1 rounded-md text-[10px] font-bold bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 border border-blue-100 dark:border-blue-900/50 uppercase transition-colors">
-                        {item.kategori}
+                  <tr
+                    key={item.id}
+                    className={`hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors ${
+                      isDeleting ? 'opacity-40 pointer-events-none' : ''
+                    }`}
+                  >
+                    {/* BARANG & KATEGORI */}
+                    <td className="p-4 pl-6">
+                      <div className="font-bold text-slate-800 dark:text-slate-100 text-sm">
+                        {item.nama_barang}
+                      </div>
+                      <span className="inline-block mt-0.5 text-[10px] font-extrabold uppercase text-slate-400 dark:text-slate-500">
+                        {item.kategori || 'Lainnya'}
                       </span>
                     </td>
-                    <td className="p-5">
-                      {isFasilitasLab ? (
-                        <span className="text-xs font-bold text-slate-700 dark:text-slate-300 transition-colors">Fasilitas Lab</span>
-                      ) : (
-                        <div className="flex flex-col">
-                          <span className="text-xs font-bold text-purple-600 dark:text-purple-400 transition-colors">Pribadi/Proyek</span>
-                          <span className="text-[9px] text-slate-400 dark:text-slate-500 transition-colors">{item.profiles?.nama_lengkap}</span>
-                        </div>
+
+                    {/* KEPEMILIKAN */}
+                    <td className="p-4">
+                      <span
+                        className={`inline-block px-2.5 py-0.5 rounded-md text-[10px] font-extrabold border ${
+                          isFasilitasLab
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-900/50'
+                            : 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-400 dark:border-amber-900/50'
+                        }`}
+                      >
+                        {item.kategori_kepemilikan || 'Fasilitas Lab'}
+                      </span>
+                      {item.profiles?.nama_lengkap && (
+                        <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1">
+                          {item.profiles.nama_lengkap}
+                        </p>
                       )}
                     </td>
-                    <td className="p-5 text-right">
-                      <span className={`text-sm font-black transition-colors ${item.stok <= 0 ? 'text-red-500 dark:text-red-400' : 'text-slate-700 dark:text-slate-200'}`}>
-                        {item.stok}
-                      </span>
-                      <span className="text-[10px] ml-1 text-slate-400 dark:text-slate-500 transition-colors">{item.satuan}</span>
+
+                    {/* LOKASI SIMPAN */}
+                    <td className="p-4 font-semibold text-slate-600 dark:text-slate-300">
+                      📍 {item.lokasi_simpan || 'Lab Utama'}
                     </td>
-                    <td className="p-5 text-center">
-                      <div className="flex justify-center gap-2">
+
+                    {/* STOK */}
+                    <td className="p-4 text-right">
+                      <div className="flex flex-col items-end">
+                        <span
+                          className={`text-base font-black ${
+                            item.stok <= 0
+                              ? 'text-slate-400 dark:text-slate-600'
+                              : isMenipis
+                              ? 'text-rose-500 dark:text-rose-400'
+                              : 'text-emerald-600 dark:text-emerald-400'
+                          }`}
+                        >
+                          {item.stok} <span className="text-[10px] font-bold uppercase text-slate-400">{item.satuan}</span>
+                        </span>
+                        {isMenipis && (
+                          <span className="text-[9px] font-bold text-rose-500 dark:text-rose-400">
+                            Min: {stokMin}
+                          </span>
+                        )}
+                      </div>
+                    </td>
+
+                    {/* AKSI (HANYA AKTIF JIKA FASILITAS LAB) */}
+                    <td className="p-4 pr-6 text-center">
+                      <div className="flex items-center justify-center gap-1">
                         {isFasilitasLab ? (
-                          // TOMBOL EDIT AKTIF (Hanya untuk Fasilitas Lab)
-                          <button 
-                            onClick={() => setSelectedItem(item)}
-                            className="p-2.5 bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 hover:bg-blue-600 dark:hover:bg-blue-500 hover:text-white dark:hover:text-white rounded-xl transition-all"
-                            title="Update Stok Fasilitas Lab"
-                          >
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-                            </svg>
-                          </button>
+                          <>
+                            {/* 1. TOMBOL QR CODE (AKTIF) */}
+                            <div className="[&_button]:!opacity-100 [&_button]:!p-2 [&_button]:!bg-transparent [&_button]:!text-emerald-600 [&_button]:hover:!bg-emerald-50 dark:[&_button]:!text-emerald-400 dark:[&_button]:hover:!bg-emerald-950/40 [&_button]:!rounded-xl transition-colors">
+                              <QrCodeBahanModal
+                                id={item.id}
+                                namaBarang={item.nama_barang}
+                                kategori={item.kategori}
+                                lokasiSimpan={item.lokasi_simpan}
+                                kategoriKepemilikan={item.kategori_kepemilikan || 'Fasilitas Lab'}
+                                namaPemilik={namaPemilikFix}
+                              />
+                            </div>
+
+                            {/* 2. TOMBOL EDIT (AKTIF) */}
+                            <Link
+                              href={`/admin/inventaris/edit/${item.id}`}
+                              className="p-2 text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-900/30 rounded-xl transition-colors"
+                              title="Edit Barang Lab"
+                            >
+                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  strokeWidth="2"
+                                  d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"
+                                />
+                              </svg>
+                            </Link>
+
+                            {/* 3. TOMBOL HAPUS (AKTIF) */}
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(item.id, item.nama_barang)}
+                              className="p-2 text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-900/30 rounded-xl transition-colors cursor-pointer"
+                              title="Hapus Barang Lab"
+                            >
+                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  strokeWidth="2"
+                                  d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                                />
+                              </svg>
+                            </button>
+                          </>
                         ) : (
-                          // IKON GEMBOK (Untuk Pribadi/Proyek)
-                          <div 
-                            className="p-2.5 text-slate-300 dark:text-slate-600 cursor-not-allowed transition-colors" 
-                            title="Bahan Pribadi hanya dapat diupdate oleh pemiliknya di dasbor mereka."
+                          /* TAMPILAN DIGEMBOK UNTUK BAHAN PRIBADI/PROYEK */
+                          <div
+                            className="flex items-center gap-1 opacity-40 cursor-not-allowed bg-slate-100 dark:bg-slate-800 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700"
+                            title="Bahan Proyek Pribadi Periset (Dikendalikan oleh pemilik bahan)"
                           >
-                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                            <svg className="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                strokeWidth="2"
+                                d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
+                              />
                             </svg>
+                            <span className="text-[10px] font-bold text-slate-500 uppercase">Terkunci</span>
                           </div>
                         )}
                       </div>
                     </td>
                   </tr>
                 );
-              })}
-            </tbody>
-          </table>
-        </div>
+              })
+            ) : (
+              <tr>
+                <td colSpan={5} className="p-8 text-center text-slate-400 dark:text-slate-500">
+                  Tidak ada data inventaris yang ditemukan.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
       </div>
-
-      {/* Render Modal jika ada item dipilih */}
-      {selectedItem && (
-        <EditStokModal 
-          item={selectedItem} 
-          onClose={() => setSelectedItem(null)} 
-        />
-      )}
-    </>
+    </div>
   );
 }

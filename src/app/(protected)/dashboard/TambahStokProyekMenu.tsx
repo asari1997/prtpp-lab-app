@@ -2,9 +2,13 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { bulkInsertStokProyek } from '../../../lib/actions/inventaris'; // sesuaikan path import action Anda
+import { bulkInsertStokProyek } from '../../../lib/actions/inventaris';
+
+// Daftar Kategori Resmi yang Diizinkan
+const KATEGORI_IZIN = ['Bahan Kimia', 'Reagen', 'Gas', 'Consumables', 'Lainnya'];
 
 export default function TambahStokProyekMenu() {
   const [isOpenMenu, setIsOpenMenu] = useState(false);
@@ -12,11 +16,13 @@ export default function TambahStokProyekMenu() {
   const [isLoading, setIsLoading] = useState(false);
   const [csvData, setCsvData] = useState<any[]>([]);
   const [fileName, setFileName] = useState('');
-  
+  const [isMounted, setIsMounted] = useState(false);
+
   const menuRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
 
   useEffect(() => {
+    setIsMounted(true);
     function handleClickOutside(event: MouseEvent) {
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
         setIsOpenMenu(false);
@@ -26,18 +32,20 @@ export default function TambahStokProyekMenu() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // 1. Unduh Template CSV
+  // 1. UNDUH TEMPLATE CSV (SESUAI KATEGORI RESMI)
   const handleDownloadTemplate = () => {
     const header = ['nama_barang', 'kategori', 'stok', 'satuan', 'lokasi_simpan'];
     const contohData = [
-      ['Ekstrak Daun Kelor', 'Sampel Riset', '500', 'mL', 'Freezer Lab 2'],
-      ['Susu Kambing Bubuk Batch 1', 'Bahan Baku', '2', 'kg', 'Kulkas Bahan 4C'],
-      ['Maltodextrin DE 10', 'Bahan Penolong', '1', 'kg', 'Rak Bahan Kering']
+      ['Etanol 96% Pro Analisis', 'Bahan Kimia', '2.5', 'L', 'Lemari Asam Lab 1'],
+      ['Pencitraan Elisa Kit Batch A', 'Reagen', '100', 'Test', 'Freezer Lab 2 (-20C)'],
+      ['Gas Argon High Purity', 'Gas', '1', 'Tabung', 'Area Tabung Gas Luar'],
+      ['Pipette Tip 1000uL Blue', 'Consumables', '5', 'Pack', 'Rak Bahan Kering'],
+      ['Ekstrak Daun Kelor Murni', 'Lainnya', '500', 'mL', 'Kulkas Bahan 4C']
     ];
 
     const csvContent = [
       header.join(','),
-      ...contohData.map(row => row.map(cell => `"${cell}"`).join(','))
+      ...contohData.map(row => row.map(cell => `"${cell.replace(/"/g, '""')}"`).join(','))
     ].join('\n');
 
     const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -51,7 +59,7 @@ export default function TambahStokProyekMenu() {
     setIsOpenMenu(false);
   };
 
-  // 2. Parse CSV
+  // 2. UNGGAH & BACA CSV
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -65,25 +73,72 @@ export default function TambahStokProyekMenu() {
     reader.readAsText(file);
   };
 
+  // PARSER CSV ROBUST (MENDUKUNG KOMA & TITIK KOMA DARIPADA EXCEL)
   const parseCSV = (text: string) => {
-    const lines = text.split(/\r?\n/).filter(line => line.trim() !== '');
+    // Hapus karakter BOM tersembunyi (\uFEFF) dari Excel
+    const cleanText = text.replace(/^\uFEFF/, '');
+    const lines = cleanText.split(/\r?\n/).filter((line) => line.trim() !== '');
+
     if (lines.length < 2) {
       alert('Format berkas kosong atau tidak memiliki data.');
       return;
     }
 
+    // Deteksi otomatis apakah file menggunakan koma (,) atau titik koma (;)
+    const firstLine = lines[0];
+    const delimiter = firstLine.includes(';') ? ';' : ',';
+
     const parsedRows: any[] = [];
+
     for (let i = 1; i < lines.length; i++) {
-      const matches = lines[i].match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g) || lines[i].split(',');
-      const cleaned = matches.map(m => m.replace(/^"|"$/g, '').trim());
+      const line = lines[i].trim();
+      if (!line) continue;
+
+      const cells: string[] = [];
+      let currentCell = '';
+      let insideQuotes = false;
+
+      for (let j = 0; j < line.length; j++) {
+        const char = line[j];
+
+        if (char === '"') {
+          insideQuotes = !insideQuotes;
+        } else if (char === delimiter && !insideQuotes) {
+          cells.push(currentCell.trim());
+          currentCell = '';
+        } else {
+          currentCell += char;
+        }
+      }
+      cells.push(currentCell.trim());
+
+      // Sanitasi karakter kutip luar/dalam
+      const cleaned = cells.map((cell) => {
+        let val = cell.trim();
+        if (val.startsWith('"') && val.endsWith('"')) {
+          val = val.substring(1, val.length - 1);
+        }
+        return val.replace(/""/g, '"').trim();
+      });
 
       if (cleaned.length >= 4 && cleaned[0]) {
+        const rawKategori = cleaned[1] || 'Lainnya';
+
+        // Validasi Kategori
+        const matchedKategori =
+          KATEGORI_IZIN.find(
+            (k) => k.toLowerCase() === rawKategori.toLowerCase()
+          ) || 'Lainnya';
+
+        // Parsing Angka Stok (Mendukung desimal koma/titik dari Excel)
+        const rawStok = cleaned[2] ? cleaned[2].replace(',', '.') : '0';
+
         parsedRows.push({
           nama_barang: cleaned[0],
-          kategori: cleaned[1] || 'Umum',
-          stok: parseInt(cleaned[2], 10) || 0,
+          kategori: matchedKategori,
+          stok: parseFloat(rawStok) || 0,
           satuan: cleaned[3] || 'Pcs',
-          lokasi_simpan: cleaned[4] || 'Lab Utama'
+          lokasi_simpan: cleaned[4] && cleaned[4] !== '' ? cleaned[4] : 'Lab Utama',
         });
       }
     }
@@ -91,13 +146,14 @@ export default function TambahStokProyekMenu() {
     setCsvData(parsedRows);
   };
 
-  // 3. Simpan Bulk
+  // 4. SIMPAN DENGAN ACTION BULK
   const handleSaveBulk = async () => {
     if (csvData.length === 0) return;
     setIsLoading(true);
 
     try {
-      const res = await bulkInsertStokProyek(csvData);
+      // Pass 'Pribadi/Proyek' untuk inventaris periset
+      const res = await bulkInsertStokProyek(csvData, 'Pribadi/Proyek');
       if (res.success) {
         alert(`Berhasil menambahkan ${csvData.length} bahan proyek ke dasbor Anda!`);
         setShowModal(false);
@@ -116,7 +172,6 @@ export default function TambahStokProyekMenu() {
 
   return (
     <div className="relative flex-1 md:flex-none" ref={menuRef}>
-      {/* Tombol Pemicu Dropdown */}
       <button
         type="button"
         onClick={() => setIsOpenMenu(!isOpenMenu)}
@@ -128,7 +183,6 @@ export default function TambahStokProyekMenu() {
         </svg>
       </button>
 
-      {/* Menu Dropdown */}
       {isOpenMenu && (
         <div className="absolute right-0 mt-2 w-60 bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-100 dark:border-slate-800 py-2 z-50 animate-in fade-in zoom-in-95 duration-150">
           <Link
@@ -160,10 +214,10 @@ export default function TambahStokProyekMenu() {
         </div>
       )}
 
-      {/* MODAL UPLOAD BULK STOK PROYEK */}
-      {showModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl w-full max-w-xl overflow-hidden border border-slate-100 dark:border-slate-800 p-6 md:p-8 space-y-6 text-left">
+      {/* MODAL IMPOR MASSAL */}
+      {showModal && isMounted && createPortal(
+        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-[9999] flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl w-full max-w-xl overflow-hidden border border-slate-100 dark:border-slate-800 p-6 md:p-8 space-y-5 text-left relative">
             
             <div className="flex justify-between items-start">
               <div>
@@ -172,17 +226,19 @@ export default function TambahStokProyekMenu() {
               </div>
               <button 
                 onClick={() => setShowModal(false)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xl font-bold"
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xl font-bold cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
-            {/* Banner Unduh Template */}
+            {/* Banner Unduh Template CSV */}
             <div className="bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900/40 p-4 rounded-2xl flex items-center justify-between gap-3">
               <div className="space-y-0.5">
-                <p className="text-xs font-bold text-emerald-900 dark:text-emerald-200">Format Template CSV</p>
-                <p className="text-[11px] text-emerald-700 dark:text-emerald-400">Unduh template lalu edit menggunakan Microsoft Excel.</p>
+                <p className="text-xs font-bold text-emerald-900 dark:text-emerald-200">Format Template CSV Resmi</p>
+                <p className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                  Kategori diizinkan: <strong>Bahan Kimia, Reagen, Gas, Consumables, Lainnya</strong>.
+                </p>
               </div>
               <button
                 type="button"
@@ -194,7 +250,7 @@ export default function TambahStokProyekMenu() {
               </button>
             </div>
 
-            {/* Input Berkas */}
+            {/* Input Berkas CSV */}
             <div className="border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-2xl p-6 text-center space-y-2">
               <input 
                 type="file" 
@@ -209,15 +265,18 @@ export default function TambahStokProyekMenu() {
               )}
             </div>
 
-            {/* Preview Singkat */}
+            {/* Pratinjau Teks Bersih */}
             {csvData.length > 0 && (
               <div className="max-h-36 overflow-y-auto border border-slate-100 dark:border-slate-800 rounded-xl p-2 text-[11px] bg-slate-50 dark:bg-slate-950">
                 <p className="font-bold text-slate-500 mb-1 px-2">Pratinjau Bahan Riset:</p>
                 <ul className="divide-y divide-slate-200 dark:divide-slate-800 px-2">
                   {csvData.slice(0, 5).map((d, idx) => (
-                    <li key={idx} className="py-1 flex justify-between">
-                      <span className="font-medium text-slate-700 dark:text-slate-200 truncate max-w-[200px]">{d.nama_barang}</span>
-                      <span className="text-slate-500">{d.stok} {d.satuan} • {d.lokasi_simpan}</span>
+                    <li key={idx} className="py-1.5 flex justify-between items-center">
+                      <div className="truncate max-w-[220px]">
+                        <span className="font-medium text-slate-700 dark:text-slate-200 block truncate">{d.nama_barang}</span>
+                        <span className="text-[9px] text-amber-600 dark:text-amber-400 font-semibold">{d.kategori}</span>
+                      </div>
+                      <span className="text-slate-500 text-right">{d.stok} {d.satuan} <br/><span className="text-[9px] text-blue-500">{d.lokasi_simpan}</span></span>
                     </li>
                   ))}
                   {csvData.length > 5 && (
@@ -227,7 +286,7 @@ export default function TambahStokProyekMenu() {
               </div>
             )}
 
-            {/* Aksi */}
+            {/* Tombol Aksi */}
             <div className="flex gap-3 pt-2">
               <button 
                 type="button" 
@@ -247,7 +306,8 @@ export default function TambahStokProyekMenu() {
             </div>
 
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

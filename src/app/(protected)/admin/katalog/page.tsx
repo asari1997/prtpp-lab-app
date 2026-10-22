@@ -3,6 +3,7 @@ import { createClient } from '../../../../lib/supabase/server';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import DeleteAlatButton from './DeleteAlatButton'; 
+import QrCodeAlatModal from './QrCodeAlatModal'; // 👈 Import Komponen Modal QR Code
 
 export const dynamic = 'force-dynamic';
 
@@ -332,13 +333,23 @@ export default async function AdminKatalogPage(props: {
 
                       {/* Tombol Aksi */}
                       <td className="p-5">
-                        <div className="flex items-center justify-center gap-3">
+                        <div className="flex items-center justify-center gap-2">
+                          {/* 👈 MODAL QR CODE ALAT */}
+                          <QrCodeAlatModal 
+                            id={item.id} 
+                            namaAlat={item.nama_alat} 
+                            kategori={item.kategori} 
+                            lokasi={item.lokasi} 
+                            statusOperasional={item.status_operasional}
+                          />
+
                           <Link 
                             href={`/admin/katalog/edit/${item.id}`} 
                             className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-3 py-1.5 rounded-lg font-bold text-xs transition-colors"
                           >
                             Edit
                           </Link>
+                          
                           <DeleteAlatButton id={item.id} nama={item.nama_alat} />
                         </div>
                       </td>

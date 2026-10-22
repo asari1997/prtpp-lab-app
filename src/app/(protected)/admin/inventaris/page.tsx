@@ -26,16 +26,15 @@ export default async function AdminInventarisPage(props: {
   const q = searchParams?.q || '';
   const kategoriParam = searchParams?.kategori || '';
   const lokasiParam = searchParams?.lokasi || '';
+  const kepemilikanParam = searchParams?.kepemilikan || ''; // 👈 PARAMETER BARU
   const currentPage = Number(searchParams?.page) || 1;
   const ITEMS_PER_PAGE = 10;
   const offset = (currentPage - 1) * ITEMS_PER_PAGE;
 
-  // Daftar kategori yang DENGAN TEGAS DIKECUALIKAN (Alat/Peralatan Non-Habis Pakai)
-  // Bahan habis pakai fokus pada: Reagen, Bahan Kimia, Gas, Consumable Lab, Kit Analisis, dll.
   const kategoriAlatPermanen = ['Alat Gelas', 'Glassware', 'Peralatan', 'Micropipette', 'Instrumen', 'Perangkat Ekstraksi'];
 
   // =========================================================================
-  // 3. AMBIL DATA AJUAN MASUK (HANYA BAHAN HABIS PAKAI)
+  // 3. AMBIL DATA AJUAN MASUK
   // =========================================================================
   const { data: ajuanMasuk } = await supabase
     .from('pengajuan_inventaris')
@@ -50,7 +49,7 @@ export default async function AdminInventarisPage(props: {
     .order('created_at', { ascending: false });
 
   // =========================================================================
-  // 4. AMBIL DATA SIAP DISERAHKAN (DISERAHKAN KE PERISET)
+  // 4. AMBIL DATA SIAP DISERAHKAN
   // =========================================================================
   const { data: siapDiambil } = await supabase
     .from('pengajuan_inventaris')
@@ -65,7 +64,7 @@ export default async function AdminInventarisPage(props: {
     .order('created_at', { ascending: true });
 
   // =========================================================================
-  // 5. AMBIL SELURUH STOK BAHAN HABIS PAKAI (DENGAN FILTER & PAGINATION)
+  // 5. QUERY SELURUH STOK (DENGAN FILTER & PAGINATION)
   // =========================================================================
   let queryStok = supabase
     .from('katalog_inventaris')
@@ -84,12 +83,27 @@ export default async function AdminInventarisPage(props: {
   if (lokasiParam) {
     queryStok = queryStok.eq('lokasi_simpan', lokasiParam);
   }
+  if (kepemilikanParam) { // 👈 FILTER KEPEMILIKAN
+    queryStok = queryStok.eq('kategori_kepemilikan', kepemilikanParam);
+  }
 
   const { data: seluruhStok, count: totalStokCount } = await queryStok
     .order('kategori', { ascending: true })
     .range(offset, offset + ITEMS_PER_PAGE - 1);
 
-  // Ambil Opsi Filter Dropdown Unik (Khusus Bahan Habis Pakai)
+  // =========================================================================
+  // 6. HITUNG STOK MENIPIS SECARA GLOBAL (AKURAT & PRESISI)
+  // =========================================================================
+  const { data: dataStokMin } = await supabase
+    .from('katalog_inventaris')
+    .select('stok, stok_minimum')
+    .not('kategori', 'in', `(${kategoriAlatPermanen.join(',')})`);
+
+  const stokMenipisGlobal = dataStokMin?.filter(
+    (item) => Number(item.stok ?? 0) <= Number(item.stok_minimum ?? 5)
+  ).length || 0;
+
+  // Ambil Opsi Filter Dropdown Unik
   const { data: optionsData } = await supabase
     .from('katalog_inventaris')
     .select('kategori, lokasi_simpan')
@@ -98,8 +112,6 @@ export default async function AdminInventarisPage(props: {
   const uniqueKategori = Array.from(new Set(optionsData?.map(a => a.kategori).filter(Boolean))).sort();
   const uniqueLokasi = Array.from(new Set(optionsData?.map(a => a.lokasi_simpan).filter(Boolean))).sort();
 
-  // Hitung Stat Stok Menipis
-  const stokMenipisCount = seluruhStok?.filter(item => (item.jumlah_stok ?? 0) <= (item.stok_minimum ?? 5)).length || 0;
   const totalPages = totalStokCount ? Math.ceil(totalStokCount / ITEMS_PER_PAGE) : 1;
 
   // Helper URL Filter
@@ -108,11 +120,12 @@ export default async function AdminInventarisPage(props: {
     if (q) params.set('q', q);
     if (kategoriParam) params.set('kategori', kategoriParam);
     if (lokasiParam) params.set('lokasi', lokasiParam);
+    if (kepemilikanParam) params.set('kepemilikan', kepemilikanParam); // 👈 TERMASUK KEPEMILIKAN IN URL
     params.set('page', pageNumber.toString());
     return `/admin/inventaris?${params.toString()}`;
   };
 
-  const hasActiveFilter = Boolean(q || kategoriParam || lokasiParam);
+  const hasActiveFilter = Boolean(q || kategoriParam || lokasiParam || kepemilikanParam);
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-10 transition-colors duration-300">
@@ -152,7 +165,7 @@ export default async function AdminInventarisPage(props: {
             <div className="h-6 w-[1px] bg-slate-200 dark:bg-slate-800 mx-1"></div>
             <div className="text-center">
               <span className="text-[10px] font-bold uppercase text-rose-600 dark:text-rose-400 block">Stok Menipis</span>
-              <span className="text-sm font-extrabold text-rose-600 dark:text-rose-400">{stokMenipisCount}</span>
+              <span className="text-sm font-extrabold text-rose-600 dark:text-rose-400">{stokMenipisGlobal || 0}</span>
             </div>
           </div>
 
@@ -253,7 +266,7 @@ export default async function AdminInventarisPage(props: {
 
         {/* FORM FILTER & PENCARIAN STOK */}
         <form method="GET" action="/admin/inventaris" className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 mb-6 shadow-sm">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-center">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-center">
             
             {/* Input Pencarian */}
             <div>
@@ -264,6 +277,19 @@ export default async function AdminInventarisPage(props: {
                 defaultValue={q}
                 className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold outline-none focus:ring-2 focus:ring-emerald-500 text-slate-800 dark:text-slate-100"
               />
+            </div>
+
+            {/* Filter Kepemilikan */}
+            <div>
+              <select 
+                name="kepemilikan" 
+                defaultValue={kepemilikanParam} 
+                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold outline-none focus:ring-2 focus:ring-emerald-500 text-slate-700 dark:text-slate-200 cursor-pointer"
+              >
+                <option value="">Semua Kepemilikan</option>
+                <option value="Fasilitas Lab">Fasilitas Lab</option>
+                <option value="Pribadi/Proyek">Pribadi/Proyek</option>
+              </select>
             </div>
 
             {/* Filter Kategori */}
@@ -296,7 +322,7 @@ export default async function AdminInventarisPage(props: {
 
             {/* Tombol Filter */}
             <div className="flex items-center gap-2">
-              <button type="submit" className="flex-1 bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white py-2 px-4 rounded-xl text-xs font-bold transition-colors">
+              <button type="submit" className="flex-1 bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white py-2 px-4 rounded-xl text-xs font-bold transition-colors cursor-pointer">
                 Filter
               </button>
 

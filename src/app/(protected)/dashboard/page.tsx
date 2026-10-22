@@ -77,7 +77,16 @@ export default async function DashboardPage() {
     .eq('pemohon_id', user.id)
     .order('created_at', { ascending: false });
 
-  const { data: myStock } = await supabase.from('katalog_inventaris').select('*').eq('pemilik_id', user.id).order('nama_barang', { ascending: true });
+  const { data: myStock } = await supabase
+  .from('katalog_inventaris')
+  .select(`
+    *,
+    profiles (
+      nama_lengkap
+    )
+  `)
+  .eq('pemilik_id', user.id)
+  .order('nama_barang', { ascending: true });
 
   // === DATA LAYANAN ADMINISTRASI PRIBADI ===
   const { data: myLembur } = await supabase
@@ -345,7 +354,11 @@ export default async function DashboardPage() {
                   <span className="w-2 h-7 bg-emerald-600 dark:bg-emerald-500 rounded-full"></span> Stok Bahan Proyek
                 </h2>
               </div>
-              <StokProyekList myStock={myStock || []} />
+              {/* TAMBAHKAN PROPS namaUser (profile.nama_lengkap) */}
+              <StokProyekList 
+                myStock={myStock || []} 
+                namaUser={profile?.nama_lengkap} 
+              />
             </section>
           )}
 

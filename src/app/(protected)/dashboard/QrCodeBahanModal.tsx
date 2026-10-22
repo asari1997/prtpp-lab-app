@@ -34,7 +34,7 @@ export default function QrCodeBahanModal({
   useEffect(() => {
     if (isOpen && id) {
       const origin = typeof window !== 'undefined' ? window.location.origin : '';
-      const url = `${origin}/dashboard/inventaris/${id}`;
+      const url = `${origin}/inventaris/ajukan/${id}`;
       setTargetUrl(url);
 
       QRCode.toDataURL(

@@ -156,10 +156,12 @@ export async function submitPengajuan(formData: FormData) {
       .eq('id', inventaris_id);
   }
   
+  // Refresh cache
   revalidatePath('/dashboard');
   revalidatePath('/inventaris');
 
-  redirect('/dashboard'); 
+  // 🔴 UBAH DI SINI: Kembalikan objek sukses (Jangan pakai redirect() langsung di Server Action)
+  return { success: true };
 }
 
 export async function updateStatusPengajuan(

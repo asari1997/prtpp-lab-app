@@ -1,9 +1,9 @@
 // src/app/inventaris/ajukan/[id]/page.tsx
 
 import { createClient } from '../../../../lib/supabase/server';
-import { redirect, notFound } from 'next/navigation'; // <-- import notFound
+import { redirect } from 'next/navigation';
 import Link from 'next/link';
-import { submitPengajuan } from '../../../../lib/actions/inventaris';
+import FormAjukanClient from './FormAjukanClient';
 
 export default async function AjukanInventarisPage({ 
   params 
@@ -12,11 +12,7 @@ export default async function AjukanInventarisPage({
 }) {
   const { id } = await params;
 
-  // ========================================================
-  // PERBAIKAN: Validasi format UUID. 
-  // Jika ID bukan format UUID yang sah (misal "favicon.ico" atau "abc"), 
-  // langsung hentikan proses dan jangan query ke database!
-  // ========================================================
+  // Validasi format UUID
   const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   if (!uuidRegex.test(id)) {
     return (
@@ -26,7 +22,6 @@ export default async function AjukanInventarisPage({
       </div>
     );
   }
-  // ========================================================
 
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -35,7 +30,6 @@ export default async function AjukanInventarisPage({
     redirect('/login?redirect=/inventaris');
   }
 
-  // Query database sekarang sudah aman dari string aneh
   const { data: barang, error } = await supabase
     .from('katalog_inventaris')
     .select(`
@@ -45,7 +39,6 @@ export default async function AjukanInventarisPage({
     .eq('id', id)
     .maybeSingle();
 
-  // Debugging: Munculkan di terminal jika ada error
   if (error) {
     console.error("🚨 Error Query Inventaris:", error.message);
   }
@@ -90,42 +83,8 @@ export default async function AjukanInventarisPage({
           </div>
         </div>
 
-        {/* Formulir */}
-        <form action={submitPengajuan} className="space-y-5">
-          <input type="hidden" name="inventaris_id" value={barang.id} />
-
-          <div>
-            <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2 transition-colors">Jumlah yang Diminta ({barang.satuan})</label>
-            <input 
-              type="number" 
-              name="jumlah_diminta"
-              step="0.01" 
-              max={barang.stok}
-              min="0.01"
-              required 
-              placeholder={`Maksimal: ${barang.stok}`} 
-              className="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-emerald-500 dark:focus:ring-emerald-600 outline-none bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 transition-colors duration-300"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2 transition-colors">Tujuan Penggunaan (Judul Riset / Proyek)</label>
-            <textarea 
-              name="tujuan_penggunaan" 
-              rows={3}
-              required
-              placeholder="Jelaskan secara singkat untuk apa bahan ini digunakan..." 
-              className="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-emerald-500 dark:focus:ring-emerald-600 outline-none bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 transition-colors duration-300 resize-none"
-            ></textarea>
-          </div>
-
-          <button 
-            type="submit" 
-            className="w-full bg-emerald-600 dark:bg-emerald-600 hover:bg-emerald-700 dark:hover:bg-emerald-500 text-white font-bold py-3.5 rounded-xl transition-all shadow-md hover:shadow-emerald-200 dark:hover:shadow-none active:scale-95 cursor-pointer"
-          >
-            Kirim Pengajuan
-          </button>
-        </form>
+        {/* FORM CLIENT COMPONENT */}
+        <FormAjukanClient barang={barang} />
       </div>
     </div>
   );

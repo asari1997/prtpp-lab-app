@@ -188,8 +188,17 @@ export default function PanelPermintaanDanArsip({ myRequests, riwayatAlat, lembu
 
                 {req.status_pengajuan === 'Disetujui' && (
                   <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-col gap-2 transition-colors">
-                    <p className="text-[10px] text-slate-500 dark:text-slate-400 font-medium text-center transition-colors">Hubungi <strong className="text-slate-700 dark:text-slate-300">{namaPemilik}</strong> untuk serah terima bahan:</p>
-                    <a href={`https://wa.me/${noWaFinal}?text=${encodeURIComponent(`Halo Bapak/Ibu ${namaPemilik}, saya ${namaPemohon}. Pengajuan bahan *${req.katalog_inventaris?.nama_barang}* sebanyak ${req.jumlah_diminta}$ {req.katalog_inventaris?.satuan} telah disetujui. Kapan dan dimana saya bisa mengambilnya?`)}`} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 w-full bg-emerald-50 dark:bg-emerald-900/20 hover:bg-emerald-600 text-emerald-700 hover:text-white font-bold py-2.5 rounded-xl transition-colors duration-300 border border-emerald-200 dark:border-emerald-900/50 hover:border-transparent text-sm">
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400 font-medium text-center transition-colors">
+                      Hubungi <strong className="text-slate-700 dark:text-slate-300">{namaPemilik}</strong> untuk serah terima bahan:
+                    </p>
+                    <a
+                      href={`https://wa.me/${noWaFinal}?text=${encodeURIComponent(
+                        `Halo Bapak/Ibu ${namaPemilik}, saya ${namaPemohon}. Pengajuan bahan *${req.katalog_inventaris?.nama_barang}* sebanyak ${req.jumlah_diminta} ${req.katalog_inventaris?.satuan} telah disetujui. Kapan dan di mana saya bisa mengambilnya?`
+                      )}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center justify-center gap-2 w-full bg-emerald-600 sm:bg-emerald-50 dark:sm:bg-emerald-900/20 sm:hover:bg-emerald-600 text-white sm:text-emerald-700 sm:hover:text-white font-bold py-2.5 rounded-xl transition-colors duration-300 border border-emerald-600 sm:border-emerald-200 dark:sm:border-emerald-900/50 sm:hover:border-transparent text-sm shadow-sm sm:shadow-none cursor-pointer"
+                    >
                       Chat {namaPemilik.split(' ')[0]} via WA
                     </a>
                   </div>

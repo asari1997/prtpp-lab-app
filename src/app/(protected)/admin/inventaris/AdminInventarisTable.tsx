@@ -2,9 +2,10 @@
 'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import QrCodeBahanModal from '../../dashboard/QrCodeBahanModal';
+import RiwayatStokModal from '../../dashboard/RiwayatStokModal';
+import EditStokModal from '../../dashboard/EditStokModal';
 import { deleteStokProyek } from '../../../../lib/actions/inventaris';
 
 interface AdminInventarisTableProps {
@@ -13,6 +14,8 @@ interface AdminInventarisTableProps {
 
 export default function AdminInventarisTable({ seluruhStok }: AdminInventarisTableProps) {
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [selectedHistoryItem, setSelectedHistoryItem] = useState<any>(null);
+  const [selectedEditStokItem, setSelectedEditStokItem] = useState<any>(null);
   const router = useRouter();
 
   const handleDelete = async (id: string, namaBarang: string) => {
@@ -57,7 +60,6 @@ export default function AdminInventarisTable({ seluruhStok }: AdminInventarisTab
                 const stokMin = item.stok_minimum ?? 5;
                 const isMenipis = item.stok <= stokMin;
 
-                // PENGECEKAN TIPE KEPEMILIKAN
                 const isFasilitasLab =
                   item.kategori_kepemilikan === 'Fasilitas Lab' ||
                   !item.kategori_kepemilikan;
@@ -75,9 +77,17 @@ export default function AdminInventarisTable({ seluruhStok }: AdminInventarisTab
                   >
                     {/* BARANG & KATEGORI */}
                     <td className="p-4 pl-6">
-                      <div className="font-bold text-slate-800 dark:text-slate-100 text-sm">
-                        {item.nama_barang}
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedHistoryItem(item)}
+                        className="text-left font-bold text-slate-800 dark:text-slate-100 hover:text-emerald-600 dark:hover:text-emerald-400 hover:underline text-sm transition-colors cursor-pointer group flex items-center gap-1.5"
+                        title="Klik untuk melihat riwayat stok"
+                      >
+                        <span>{item.nama_barang}</span>
+                        <span className="text-[10px] font-normal text-slate-400 dark:text-slate-500 opacity-0 group-hover:opacity-100 transition-opacity">
+                          📜
+                        </span>
+                      </button>
                       <span className="inline-block mt-0.5 text-[10px] font-extrabold uppercase text-slate-400 dark:text-slate-500">
                         {item.kategori || 'Lainnya'}
                       </span>
@@ -128,12 +138,12 @@ export default function AdminInventarisTable({ seluruhStok }: AdminInventarisTab
                       </div>
                     </td>
 
-                    {/* AKSI (HANYA AKTIF JIKA FASILITAS LAB) */}
+                    {/* AKSI */}
                     <td className="p-4 pr-6 text-center">
                       <div className="flex items-center justify-center gap-1">
                         {isFasilitasLab ? (
                           <>
-                            {/* 1. TOMBOL QR CODE (AKTIF) */}
+                            {/* 1. TOMBOL QR CODE */}
                             <div className="[&_button]:!opacity-100 [&_button]:!p-2 [&_button]:!bg-transparent [&_button]:!text-emerald-600 [&_button]:hover:!bg-emerald-50 dark:[&_button]:!text-emerald-400 dark:[&_button]:hover:!bg-emerald-950/40 [&_button]:!rounded-xl transition-colors">
                               <QrCodeBahanModal
                                 id={item.id}
@@ -145,11 +155,12 @@ export default function AdminInventarisTable({ seluruhStok }: AdminInventarisTab
                               />
                             </div>
 
-                            {/* 2. TOMBOL EDIT (AKTIF) */}
-                            <Link
-                              href={`/admin/inventaris/edit/${item.id}`}
-                              className="p-2 text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-900/30 rounded-xl transition-colors"
-                              title="Edit Barang Lab"
+                            {/* 2. TOMBOL EDIT STOK MODAL (SAMA SEPERTI DASHBOARD) */}
+                            <button
+                              type="button"
+                              onClick={() => setSelectedEditStokItem(item)}
+                              className="p-2 text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-900/30 rounded-xl transition-colors cursor-pointer"
+                              title="Update Stok & Stok Minimum"
                             >
                               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path
@@ -159,9 +170,9 @@ export default function AdminInventarisTable({ seluruhStok }: AdminInventarisTab
                                   d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"
                                 />
                               </svg>
-                            </Link>
+                            </button>
 
-                            {/* 3. TOMBOL HAPUS (AKTIF) */}
+                            {/* 3. TOMBOL HAPUS */}
                             <button
                               type="button"
                               onClick={() => handleDelete(item.id, item.nama_barang)}
@@ -179,7 +190,6 @@ export default function AdminInventarisTable({ seluruhStok }: AdminInventarisTab
                             </button>
                           </>
                         ) : (
-                          /* TAMPILAN DIGEMBOK UNTUK BAHAN PRIBADI/PROYEK */
                           <div
                             className="flex items-center gap-1 opacity-40 cursor-not-allowed bg-slate-100 dark:bg-slate-800 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700"
                             title="Bahan Proyek Pribadi Periset (Dikendalikan oleh pemilik bahan)"
@@ -210,6 +220,24 @@ export default function AdminInventarisTable({ seluruhStok }: AdminInventarisTab
           </tbody>
         </table>
       </div>
+
+      {/* MODAL RIWAYAT STOK */}
+      {selectedHistoryItem && (
+        <RiwayatStokModal
+          inventarisId={selectedHistoryItem.id}
+          namaBarang={selectedHistoryItem.nama_barang}
+          satuan={selectedHistoryItem.satuan}
+          onClose={() => setSelectedHistoryItem(null)}
+        />
+      )}
+
+      {/* MODAL EDIT STOK INSTAN */}
+      {selectedEditStokItem && (
+        <EditStokModal
+          item={selectedEditStokItem}
+          onClose={() => setSelectedEditStokItem(null)}
+        />
+      )}
     </div>
   );
 }

@@ -31,14 +31,15 @@ export default function TambahBarangMenu() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  // 1. TAMBAHKAN STOK_MINIMUM KE TEMPLATE CSV
   const handleDownloadTemplate = () => {
-    const header = ['nama_barang', 'kategori', 'stok', 'satuan', 'lokasi_simpan'];
+    const header = ['nama_barang', 'kategori', 'stok', 'satuan', 'lokasi_simpan', 'stok_minimum'];
     const contohData = [
-      ['Etanol 96% Pro Analisis', 'Bahan Kimia', '2.5', 'L', 'Lemari Asam Lab 1'],
-      ['Pencitraan Elisa Kit Batch A', 'Reagen', '100', 'Test', 'Freezer Lab 2 (-20C)'],
-      ['Gas Argon High Purity', 'Gas', '1', 'Tabung', 'Area Tabung Gas Luar'],
-      ['Pipette Tip 1000uL Blue', 'Consumables', '5', 'Pack', 'Rak Bahan Kering'],
-      ['Ekstrak Daun Kelor Murni', 'Lainnya', '500', 'mL', 'Kulkas Bahan 4C']
+      ['Etanol 96% Pro Analisis', 'Bahan Kimia', '2.5', 'L', 'Lemari Asam Lab 1', '0.5'],
+      ['Pencitraan Elisa Kit Batch A', 'Reagen', '100', 'Test', 'Freezer Lab 2 (-20C)', '10'],
+      ['Gas Argon High Purity', 'Gas', '1', 'Tabung', 'Area Tabung Gas Luar', '1'],
+      ['Pipette Tip 1000uL Blue', 'Consumables', '5', 'Pack', 'Rak Bahan Kering', '2'],
+      ['Ekstrak Daun Kelor Murni', 'Lainnya', '500', 'mL', 'Kulkas Bahan 4C', '50']
     ];
 
     const csvContent = [
@@ -70,25 +71,42 @@ export default function TambahBarangMenu() {
     reader.readAsText(file);
   };
 
+  // 2. PARSE DAN AMBIL KOLOM STOK_MINIMUM
   const parseCSV = (text: string) => {
+    // 1. Bersihkan BOM (Byte Order Mark)
     const cleanText = text.replace(/^\uFEFF/, '');
-    const lines = cleanText.split(/\r?\n/).filter(line => line.trim() !== '');
+    const rawLines = cleanText.split(/\r?\n/).filter((line) => line.trim() !== '');
 
-    if (lines.length < 2) {
+    if (rawLines.length < 2) {
       alert('Format berkas kosong atau tidak memiliki data.');
       return;
     }
 
-    const firstLine = lines[0];
-    const delimiter = firstLine.includes(';') ? ';' : ',';
+    // 2. NORMALISASI BARIS (Menghilangkan bungkus tanda petik ganda ganda dari Excel/Editor)
+    const lines = rawLines.map((line) => {
+      let l = line.trim();
+      if (l.startsWith('"') && l.endsWith('"') && l.includes('""')) {
+        l = l.substring(1, l.length - 1).replace(/""/g, '"');
+      }
+      return l;
+    });
 
     const parsedRows: any[] = [];
 
     for (let i = 1; i < lines.length; i++) {
-      const line = lines[i].trim();
+      const line = lines[i];
       if (!line) continue;
 
-      const cells: string[] = [];
+      // Deteksi delimiter (koma, titik-koma, atau tab)
+      let delimiter = ',';
+      if ((line.match(/;/g) || []).length > (line.match(/,/g) || []).length) {
+        delimiter = ';';
+      } else if (line.includes('\t')) {
+        delimiter = '\t';
+      }
+
+      // Split sel berdasarkan delimiter dengan memperhatikan tanda petik
+      const rawCells: string[] = [];
       let currentCell = '';
       let insideQuotes = false;
 
@@ -97,15 +115,16 @@ export default function TambahBarangMenu() {
         if (char === '"') {
           insideQuotes = !insideQuotes;
         } else if (char === delimiter && !insideQuotes) {
-          cells.push(currentCell.trim());
+          rawCells.push(currentCell);
           currentCell = '';
         } else {
           currentCell += char;
         }
       }
-      cells.push(currentCell.trim());
+      rawCells.push(currentCell);
 
-      const cleaned = cells.map(cell => {
+      // Bersihkan tanda petik dan spasi pada tiap sel
+      const cleaned = rawCells.map((cell) => {
         let val = cell.trim();
         if (val.startsWith('"') && val.endsWith('"')) {
           val = val.substring(1, val.length - 1);
@@ -114,24 +133,32 @@ export default function TambahBarangMenu() {
       });
 
       if (cleaned.length >= 4 && cleaned[0]) {
+        const rawNama = cleaned[0];
         const rawKategori = cleaned[1] || 'Lainnya';
-        const matchedKategori = KATEGORI_IZIN.find(
-          k => k.toLowerCase() === rawKategori.toLowerCase()
-        ) || 'Lainnya';
+        const matchedKategori =
+          KATEGORI_IZIN.find(
+            (k) => k.toLowerCase() === rawKategori.toLowerCase()
+          ) || 'Lainnya';
 
         const rawStok = cleaned[2] ? cleaned[2].replace(',', '.') : '0';
+        const rawStokMin = cleaned[5] ? cleaned[5].replace(',', '.') : '5';
 
         parsedRows.push({
-          nama_barang: cleaned[0],
+          nama_barang: rawNama,
           kategori: matchedKategori,
           stok: parseFloat(rawStok) || 0,
           satuan: cleaned[3] || 'Pcs',
-          lokasi_simpan: cleaned[4] && cleaned[4] !== '' ? cleaned[4] : 'Lab Utama'
+          lokasi_simpan: cleaned[4] && cleaned[4] !== '' ? cleaned[4] : 'Lab Utama',
+          stok_minimum: parseFloat(rawStokMin) || 5,
         });
       }
     }
 
-    setCsvData(parsedRows);
+    if (parsedRows.length === 0) {
+      alert('Data tidak terbaca. Pastikan format CSV sesuai template.');
+    } else {
+      setCsvData(parsedRows);
+    }
   };
 
   const handleSaveBulk = async () => {
@@ -218,6 +245,7 @@ export default function TambahBarangMenu() {
               {fileName && <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400">✓ {fileName} — ({csvData.length} baris terdeteksi)</p>}
             </div>
 
+            {/* PRATINJAU DATA DENGAN INFORMASI STOK MINIMUM */}
             {csvData.length > 0 && (
               <div className="max-h-36 overflow-y-auto border border-slate-100 dark:border-slate-800 rounded-xl p-2 text-[11px] bg-slate-50 dark:bg-slate-950">
                 <p className="font-bold text-slate-500 mb-1 px-2">Pratinjau Data:</p>
@@ -225,7 +253,9 @@ export default function TambahBarangMenu() {
                   {csvData.slice(0, 5).map((d, idx) => (
                     <li key={idx} className="py-1.5 flex justify-between items-center">
                       <span className="font-medium text-slate-700 dark:text-slate-200 truncate max-w-[200px]">{d.nama_barang}</span>
-                      <span className="text-slate-500">{d.stok} {d.satuan} ({d.lokasi_simpan})</span>
+                      <span className="text-slate-500">
+                        Stok: <strong>{d.stok}</strong> {d.satuan} (Min: {d.stok_minimum})
+                      </span>
                     </li>
                   ))}
                 </ul>

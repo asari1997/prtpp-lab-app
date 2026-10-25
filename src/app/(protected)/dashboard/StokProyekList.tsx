@@ -4,6 +4,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import EditStokModal from './EditStokModal';
 import QrCodeBahanModal from './QrCodeBahanModal';
+import RiwayatStokModal from './RiwayatStokModal';
 import { deleteStokProyek } from '../../../lib/actions/inventaris';
 import { useRouter } from 'next/navigation';
 
@@ -18,6 +19,7 @@ export default function StokProyekList({ myStock, namaUser }: StokProyekListProp
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedItem, setSelectedItem] = useState<any>(null);
+  const [selectedHistoryItem, setSelectedHistoryItem] = useState<any>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const router = useRouter();
 
@@ -124,9 +126,18 @@ export default function StokProyekList({ myStock, namaUser }: StokProyekListProp
                   }`}
                 >
                   <div className="pr-2">
-                    <h4 className="font-bold text-slate-700 dark:text-slate-200 text-sm transition-colors">
-                      {inv.nama_barang}
-                    </h4>
+                    {/* NAMA BAHAN (DAPAT DIKLIK UNTUK RIWAYAT) */}
+                    <button
+                      type="button"
+                      onClick={() => setSelectedHistoryItem(inv)}
+                      className="text-left font-bold text-slate-700 dark:text-slate-200 hover:text-emerald-600 dark:hover:text-emerald-400 hover:underline text-sm transition-colors cursor-pointer group/title flex items-center gap-1.5"
+                      title="Klik untuk melihat riwayat stok"
+                    >
+                      <span>{inv.nama_barang}</span>
+                      <span className="text-[10px] font-normal text-slate-400 dark:text-slate-500 opacity-0 group-hover/title:opacity-100 transition-opacity">
+                        📜
+                      </span>
+                    </button>
                     <p className="text-[10px] text-slate-400 dark:text-slate-500 uppercase font-bold tracking-wider mt-0.5 transition-colors">
                       {inv.kategori || 'Umum'}
                     </p>
@@ -137,10 +148,10 @@ export default function StokProyekList({ myStock, namaUser }: StokProyekListProp
                       <span
                         className={`text-lg font-black transition-colors ${
                           inv.stok <= 0
-                            ? 'text-slate-400 dark:text-slate-600' // Habis total
+                            ? 'text-slate-400 dark:text-slate-600'
                             : inv.stok <= (inv.stok_minimum ?? 5)
-                            ? 'text-rose-500 dark:text-rose-400'   // Peringatan: Stok di bawah/sama dengan stok minimum
-                            : 'text-emerald-600 dark:text-emerald-400' // Stok Aman
+                            ? 'text-rose-500 dark:text-rose-400'
+                            : 'text-emerald-600 dark:text-emerald-400'
                         }`}
                       >
                         {inv.stok}
@@ -247,10 +258,21 @@ export default function StokProyekList({ myStock, namaUser }: StokProyekListProp
         )}
       </div>
 
+      {/* MODAL EDIT STOK */}
       {selectedItem && (
         <EditStokModal
           item={selectedItem}
           onClose={() => setSelectedItem(null)}
+        />
+      )}
+
+      {/* MODAL RIWAYAT STOK */}
+      {selectedHistoryItem && (
+        <RiwayatStokModal
+          inventarisId={selectedHistoryItem.id}
+          namaBarang={selectedHistoryItem.nama_barang}
+          satuan={selectedHistoryItem.satuan}
+          onClose={() => setSelectedHistoryItem(null)}
         />
       )}
     </div>

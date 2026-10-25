@@ -372,20 +372,64 @@ export async function setKuotaKelris(formData: FormData) {
 
 export async function bulkInsertInventaris(items: any[]) {
   const supabase = await createClient();
-  
-  // Validasi peran admin
-  const { data: { user } } = await supabase.auth.getUser();
-  const { data: profile } = await supabase.from('profiles').select('role').eq('id', user?.id).single();
+
+  // 1. Validasi peran admin
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { success: false, message: 'Anda harus masuk terlebih dahulu.' };
+  }
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('role')
+    .eq('id', user.id)
+    .single();
+
   if (profile?.role !== 'admin' && profile?.role !== 'superadmin') {
     return { success: false, message: 'Akses ditolak.' };
   }
 
-  const { error } = await supabase.from('katalog_inventaris').insert(items);
+  // 2. Pemetaan & sanitasi data (termasuk stok_minimum)
+  const formattedItems = items.map((item) => ({
+    nama_barang: item.nama_barang,
+    kategori: item.kategori || 'Lainnya',
+    stok: Number(item.stok) || 0,
+    stok_minimum: item.stok_minimum !== undefined ? Number(item.stok_minimum) : 5,
+    satuan: item.satuan || 'pcs',
+    lokasi_simpan: item.lokasi_simpan || 'Lab Utama',
+    kategori_kepemilikan: 'Fasilitas Lab',
+    pemilik_id: null, // Fasilitas Lab tidak memiliki pemilik personal
+  }));
+
+  // 3. Insert massal ke katalog_inventaris
+  const { data: insertedData, error } = await supabase
+    .from('katalog_inventaris')
+    .insert(formattedItems)
+    .select('id, stok');
 
   if (error) {
     return { success: false, message: error.message };
   }
 
+  // 4. Catat log riwayat stok awal untuk barang-barang baru
+  if (insertedData && insertedData.length > 0) {
+    const logs = insertedData.map((barang) => ({
+      inventaris_id: barang.id,
+      user_id: user.id,
+      stok_sebelum: 0,
+      stok_sesudah: barang.stok,
+      perubahan: barang.stok,
+      keterangan: 'Stok Awal (Bulk Upload CSV)',
+    }));
+
+    await supabase.from('log_stok_inventaris').insert(logs);
+  }
+
   revalidatePath('/admin/inventaris');
+  revalidatePath('/inventaris');
+
   return { success: true };
 }

@@ -87,6 +87,7 @@ export async function upsertInventaris(formData: FormData, id?: string) {
   return { success: true };
 }
 
+// 1. SUBMIT PENGAJUAN (Auto-ACC HANYA untuk Bahan Pribadi)
 export async function submitPengajuan(formData: FormData) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -101,7 +102,7 @@ export async function submitPengajuan(formData: FormData) {
 
   const { data: profile } = await supabase
     .from('profiles')
-    .select('tipe_user, host_id')
+    .select('nama_lengkap, tipe_user, host_id, role')
     .eq('id', user.id)
     .single();
 
@@ -109,7 +110,7 @@ export async function submitPengajuan(formData: FormData) {
 
   const { data: barang } = await supabase
     .from('katalog_inventaris')
-    .select('stok, nama_barang, pemilik_id')
+    .select('stok, nama_barang, pemilik_id, kategori_kepemilikan, satuan')
     .eq('id', inventaris_id)
     .single();
 
@@ -118,7 +119,9 @@ export async function submitPengajuan(formData: FormData) {
     return { success: false, message: `Stok tidak mencukupi. Stok ${barang.nama_barang} saat ini: ${barang.stok}.` };
   }
 
-  const isSelfRequest = barang.pemilik_id === user.id;
+  // 🔴 PENYESUAIAN: Self-Request HANYA berlaku jika bahan milik sendiri secara personal
+  const isOwner = barang.pemilik_id && barang.pemilik_id.toLowerCase() === user.id.toLowerCase();
+  const isSelfRequest = Boolean(isOwner);
 
   let p_host = 'Tidak Perlu';
   let p_pemilik = 'Menunggu'; 
@@ -128,13 +131,21 @@ export async function submitPengajuan(formData: FormData) {
     p_host = 'Tidak Perlu';
     p_pemilik = 'Disetujui';
     s_pengajuan = 'Disetujui';
-  } else if (isEksternal) {
-    p_host = 'Menunggu';
-    if (!profile?.host_id) {
-       return { success: false, message: 'Akun Anda belum memiliki Host / Pembimbing yang terdaftar.' };
+  } else {
+    // Untuk bahan Fasilitas Lab atau Bahan Milik Periset Lain:
+    if (isEksternal) {
+      p_host = 'Menunggu';
+      if (!profile?.host_id) {
+        return { success: false, message: 'Akun Anda belum memiliki Host / Pembimbing yang terdaftar.' };
+      }
+    } else {
+      // Periset Internal / Admin mengajukan Fasilitas Lab -> Menunggu persetujuan Admin Lab
+      p_host = 'Tidak Perlu';
+      p_pemilik = 'Menunggu';
     }
   }
 
+  // 1. Simpan Pengajuan
   const { error } = await supabase.from('pengajuan_inventaris').insert([{
     inventaris_id,
     pemohon_id: user.id,
@@ -148,22 +159,33 @@ export async function submitPengajuan(formData: FormData) {
 
   if (error) return { success: false, message: `Gagal mengajukan: ${error.message}` };
 
-  if (isSelfRequest) {
-    const stokBaru = barang.stok - jumlah_diminta;
+  // 2. POTONG STOK & CATAT LOG HANYA JIKA SELF-REQUEST (Bahan Pribadi)
+  if (s_pengajuan === 'Disetujui') {
+    const stokBaru = Math.max(0, Number(barang.stok) - jumlah_diminta);
+    
     await supabase
       .from('katalog_inventaris')
       .update({ stok: stokBaru })
       .eq('id', inventaris_id);
+
+    await supabase.from('log_stok_inventaris').insert([{
+      inventaris_id,
+      user_id: user.id,
+      stok_sebelum: barang.stok,
+      stok_sesudah: stokBaru,
+      perubahan: -jumlah_diminta,
+      keterangan: 'Pengajuan Mandiri'
+    }]);
   }
   
-  // Refresh cache
   revalidatePath('/dashboard');
   revalidatePath('/inventaris');
+  revalidatePath('/admin/inventaris');
 
-  // 🔴 UBAH DI SINI: Kembalikan objek sukses (Jangan pakai redirect() langsung di Server Action)
   return { success: true };
 }
 
+// 2. UPDATE STATUS PENGAJUAN (Setuju / Tolak oleh Host/Admin)
 export async function updateStatusPengajuan(
   pengajuanId: string, 
   peran: 'host' | 'pemilik', 
@@ -176,7 +198,11 @@ export async function updateStatusPengajuan(
 
   const { data: pengajuan } = await supabase
     .from('pengajuan_inventaris')
-    .select('*, katalog_inventaris(stok, nama_barang, pemilik_id)')
+    .select(`
+      *,
+      pemohon:pemohon_id(nama_lengkap),
+      katalog_inventaris(id, stok, nama_barang, pemilik_id, satuan)
+    `)
     .eq('id', pengajuanId)
     .single();
 
@@ -192,10 +218,14 @@ export async function updateStatusPengajuan(
       statusAkhir = 'Ditolak';
       updatePayload.persetujuan_pemilik = 'Ditolak';
     } else {
-      if (pengajuan.katalog_inventaris.pemilik_id === user.id) {
+      // 🔴 PENYESUAIAN: Host menyetujui HANYA jika bahan tersebut adalah BUKAN Fasilitas Lab dan milik Host sendiri.
+      const isOwner = pengajuan.katalog_inventaris?.pemilik_id && pengajuan.katalog_inventaris?.pemilik_id === user.id;
+
+      if (isOwner) {
         updatePayload.persetujuan_pemilik = 'Disetujui';
         statusAkhir = 'Disetujui';
       }
+      // Jika Fasilitas Lab, persetujuan_pemilik tetap 'Menunggu' (Admin Lab harus menyetujui terpisah)
     }
   } 
   else if (peran === 'pemilik') {
@@ -203,6 +233,7 @@ export async function updateStatusPengajuan(
     if (keputusan === 'Ditolak') {
       statusAkhir = 'Ditolak';
     } else {
+      // Verifikasi apakah persetujuan Host sudah rampung (atau tidak perlu)
       if (pengajuan.persetujuan_host === 'Disetujui' || pengajuan.persetujuan_host === 'Tidak Perlu') {
         statusAkhir = 'Disetujui';
       }
@@ -211,17 +242,35 @@ export async function updateStatusPengajuan(
 
   updatePayload.status_pengajuan = statusAkhir;
 
+  // EKSEKUSI PEMOTONGAN STOK & CATAT LOG
   if (statusAkhir === 'Disetujui' && pengajuan.status_pengajuan !== 'Disetujui') {
-    const stokBaru = pengajuan.katalog_inventaris.stok - pengajuan.jumlah_diminta;
+    const stokSaatIni = Number(pengajuan.katalog_inventaris.stok);
+    const jumlahDiminta = Number(pengajuan.jumlah_diminta);
+    const stokBaru = stokSaatIni - jumlahDiminta;
     
     if (stokBaru < 0) {
-      return { success: false, message: 'Gagal setuju: Stok mendadak tidak mencukupi.' };
+      return { success: false, message: 'Gagal setuju: Stok saat ini tidak mencukupi.' };
     }
 
-    await supabase
+    // 1. Potong Stok
+    const { error: errUpdateStok } = await supabase
       .from('katalog_inventaris')
       .update({ stok: stokBaru })
       .eq('id', pengajuan.inventaris_id);
+
+    if (errUpdateStok) {
+      return { success: false, message: `Gagal memotong stok: ${errUpdateStok.message}` };
+    }
+
+    // 2. Catat Log Riwayat dengan User ID Pemohon
+    await supabase.from('log_stok_inventaris').insert([{
+      inventaris_id: pengajuan.inventaris_id,
+      user_id: pengajuan.pemohon_id,
+      stok_sebelum: stokSaatIni,
+      stok_sesudah: stokBaru,
+      perubahan: -jumlahDiminta,
+      keterangan: 'Pengajuan Disetujui'
+    }]);
   }
 
   const { error } = await supabase
@@ -233,6 +282,7 @@ export async function updateStatusPengajuan(
 
   revalidatePath('/dashboard');
   revalidatePath('/inventaris');
+  revalidatePath('/admin/inventaris');
   return { success: true };
 }
 
@@ -257,15 +307,49 @@ export async function tandaiBarangDiambil(pengajuanId: string) {
   return { success: true };
 }
 
+// 1. UPDATE STOK MANUAL (EDIT STOK MODAL)
 export async function updateStokAction(id: string, stokBaru: number) {
   const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+
+  if (!user) return { success: false, message: 'Tidak ada akses.' };
+
+  // Ambil stok lama
+  const { data: barang } = await supabase
+    .from('katalog_inventaris')
+    .select('stok, satuan')
+    .eq('id', id)
+    .single();
+
+  if (!barang) return { success: false, message: 'Barang tidak ditemukan.' };
+
+  const stokLama = Number(barang.stok);
+  const selisih = stokBaru - stokLama;
+
+  if (selisih === 0) return { success: true }; // Tidak ada perubahan
+
+  // Update stok
   const { error } = await supabase
     .from('katalog_inventaris')
     .update({ stok: stokBaru })
     .eq('id', id);
 
   if (error) return { success: false, message: error.message };
+
+  // Catat Log Riwayat Edit Manual
+  const ketText = selisih > 0 ? 'Penyesuaian Stok (Restock)' : 'Penyesuaian Stok (Pengurangan)';
+  await supabase.from('log_stok_inventaris').insert([{
+    inventaris_id: id,
+    user_id: user.id,
+    stok_sebelum: stokLama,
+    stok_sesudah: stokBaru,
+    perubahan: selisih,
+    keterangan: ketText
+  }]);
+
   revalidatePath('/dashboard');
+  revalidatePath('/inventaris');
+  revalidatePath('/admin/inventaris');
   return { success: true };
 }
 

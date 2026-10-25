@@ -24,12 +24,12 @@ export default async function DeepAnalyticsPage(props: { searchParams: SearchPar
   const searchParams = await props.searchParams;
   const period = searchParams?.period || '30d';
 
-  // 2. Query Data Agregasi Lengkap
+  // 2. Query Data Agregasi Lengkap (Termasuk log_stok_inventaris)
   const [
     { data: allReservasi },
     { data: allAlat },
     { data: rawUsers },
-    { data: allInventarisReq },
+    { data: allLogStok },
     { data: allStok }
   ] = await Promise.all([
     supabase.from('jadwal_reservasi').select(`
@@ -39,9 +39,9 @@ export default async function DeepAnalyticsPage(props: { searchParams: SearchPar
     `),
     supabase.from('katalog_alat').select('id, nama_alat, kategori, lokasi, status_operasional'),
     supabase.from('profiles').select('*'),
-    supabase.from('pengajuan_inventaris').select(`
-      id, created_at, jumlah_diminta, status_pengajuan, barang_id,
-      katalog_inventaris!inner(nama_barang, satuan, stok, kategori_kepemilikan)
+    supabase.from('log_stok_inventaris').select(`
+      id, created_at, perubahan, inventaris_id,
+      katalog_inventaris!inner(id, nama_barang, satuan, stok, kategori_kepemilikan)
     `).eq('katalog_inventaris.kategori_kepemilikan', 'Fasilitas Lab'),
     supabase.from('katalog_inventaris').select('id, nama_barang, stok, satuan').eq('kategori_kepemilikan', 'Fasilitas Lab')
   ]);
@@ -49,7 +49,7 @@ export default async function DeepAnalyticsPage(props: { searchParams: SearchPar
   const reservasi = allReservasi ?? [];
   const alat = allAlat ?? [];
   const users = rawUsers ?? [];
-  const inventarisReq = allInventarisReq ?? [];
+  const logStok = allLogStok ?? [];
   const stokList = allStok ?? [];
 
   // =========================================================================
@@ -170,7 +170,7 @@ export default async function DeepAnalyticsPage(props: { searchParams: SearchPar
   const maxHeatmapCell = Math.max(...heatmap.flat(), 1);
 
   // =========================================================================
-  // 4. PEMROSESAN PERISET & KEDISIPLINAN (SORTING PERBAIKAN)
+  // 4. PEMROSESAN PERISET & KEDISIPLINAN
   // =========================================================================
   const userBatalMap: Record<string, number> = {};
   reservasi.forEach(r => {
@@ -197,11 +197,9 @@ export default async function DeepAnalyticsPage(props: { searchParams: SearchPar
     };
   });
 
-  // Top 5 Disiplin (Diurutkan dari Poin Tertinggi ke Terendah)
   const sortedDisiplinUsers = [...processedUsers].sort((a, b) => b.poin_disiplin - a.poin_disiplin);
   const topDisiplin = sortedDisiplinUsers.slice(0, 5);
 
-  // Membutuhkan Evaluasi < 70 (Diurutkan dari Poin TERENDAH/Paling Kritis ke Tinggi)
   const userPerluEvaluasi = [...processedUsers]
     .filter(u => u.poin_disiplin < 70)
     .sort((a, b) => a.poin_disiplin - b.poin_disiplin);
@@ -212,7 +210,7 @@ export default async function DeepAnalyticsPage(props: { searchParams: SearchPar
     : 100;
 
   // =========================================================================
-  // 5. ESTIMASI BURN RATE LOGISTIK
+  // 5. ESTIMASI BURN RATE LOGISTIK (DIHITUNG DARI LOG STOK INVENTARIS)
   // =========================================================================
   const konsumsiMap: Record<string, { nama: string; totalDipakai: number; stokSisa: number; satuan: string }> = {};
 
@@ -220,11 +218,13 @@ export default async function DeepAnalyticsPage(props: { searchParams: SearchPar
     konsumsiMap[s.id] = { nama: s.nama_barang, totalDipakai: 0, stokSisa: s.stok, satuan: s.satuan };
   });
 
-  inventarisReq.forEach(req => {
-    if (req.status_pengajuan === 'Selesai' && konsumsiMap[req.barang_id]) {
-      const reqMs = parseToMs(req.created_at);
-      if (reqMs && reqMs >= startDateMs) {
-        konsumsiMap[req.barang_id].totalDipakai += Number(req.jumlah_diminta) || 0;
+  // Hitung total pemakaian dari log_stok_inventaris (hanya perubahan bernilai negatif)
+  logStok.forEach(log => {
+    const logMs = parseToMs(log.created_at);
+    if (logMs && logMs >= startDateMs && log.inventaris_id && konsumsiMap[log.inventaris_id]) {
+      const perubahanNum = Number(log.perubahan) || 0;
+      if (perubahanNum < 0) {
+        konsumsiMap[log.inventaris_id].totalDipakai += Math.abs(perubahanNum);
       }
     }
   });
@@ -252,7 +252,7 @@ export default async function DeepAnalyticsPage(props: { searchParams: SearchPar
           </p>
         </div>
 
-        {/* TOMBOL PDF & FILTER SEJAJAR SECARA RESPONSUS DENGAN WAP INLINE */}
+        {/* TOMBOL PDF & FILTER */}
         <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 w-full lg:w-auto">
           <ExportPdfButton period={period} />
 
@@ -470,7 +470,7 @@ export default async function DeepAnalyticsPage(props: { searchParams: SearchPar
           </div>
         </section>
 
-        {/* INDEKS KEPATUHAN & FITUR SEBELAHAN (SIDE-BY-SIDE REFACTORING) */}
+        {/* INDEKS KEPATUHAN & FITUR SEBELAHAN */}
         <section className="lg:col-span-6 bg-white dark:bg-slate-900 p-6 md:p-8 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between space-y-6">
           <div className="space-y-6">
             <div>
@@ -480,7 +480,6 @@ export default async function DeepAnalyticsPage(props: { searchParams: SearchPar
               <p className="text-xs text-slate-400">Monitoring periset teladan dan indikator evaluasi kritis.</p>
             </div>
 
-            {/* DUA KOLOM SEBELAHAN (GRID SIDE BY SIDE) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               
               {/* KOLOM 1: Top 5 Disiplin */}
@@ -502,7 +501,7 @@ export default async function DeepAnalyticsPage(props: { searchParams: SearchPar
                 </div>
               </div>
 
-              {/* KOLOM 2: Membutuhkan Evaluasi < 70 (Urut Poin Terendah Paling Atas) */}
+              {/* KOLOM 2: Membutuhkan Evaluasi < 70 */}
               <div className="space-y-2 bg-rose-50/30 dark:bg-rose-950/10 p-3.5 rounded-2xl border border-rose-100/60 dark:border-rose-900/30">
                 <h3 className="text-xs font-black text-rose-700 dark:text-rose-400 uppercase tracking-wider flex items-center gap-1">
                   ⚠️ Perlu Evaluasi (&lt; 70)
@@ -532,7 +531,6 @@ export default async function DeepAnalyticsPage(props: { searchParams: SearchPar
             </div>
           </div>
 
-          {/* TOMBOL & MODAL DETAIL KEPATUHAN LENGKAP SEBAGAI PENUTUP FOOTER SECTION */}
           <details className="group cursor-pointer pt-3 border-t border-slate-100 dark:border-slate-800">
             <summary className="w-full bg-slate-900 hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 text-white p-3.5 rounded-2xl text-xs font-bold transition flex items-center justify-between list-none shadow-sm">
               <span className="flex items-center gap-2">
@@ -578,7 +576,7 @@ export default async function DeepAnalyticsPage(props: { searchParams: SearchPar
 
       </div>
 
-      {/* SEKSI 3: ESTIMASI LOGISTIK BAHAN (BURN RATE) */}
+      {/* SEKSI 3: ESTIMASI LOGISTIK BAHAN (BURN RATE DARI LOG STOK INVENTARIS) */}
       <section className="bg-white dark:bg-slate-900 p-6 md:p-8 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-6">
         <div className="flex flex-col md:flex-row justify-between md:items-center gap-2">
           <div>

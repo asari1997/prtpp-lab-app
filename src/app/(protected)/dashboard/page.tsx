@@ -49,8 +49,43 @@ export default async function DashboardPage() {
   // ================= DATA KHUSUS HOST / OWNER (HANYA INTERNAL) =================
   const { data: ajuanAkunBimbingan } = await supabase.from('profiles').select('id, nama_lengkap, instansi, jenjang_eksternal, program_studi, nim_nik').eq('host_id', user.id).eq('status_akun', 'Menunggu Verifikasi Host').order('nama_lengkap', { ascending: true });
   const { data: ajuanBimbinganAlat } = await supabase.from('jadwal_reservasi').select('*, profiles!user_id(nama_lengkap, instansi), katalog_alat(nama_alat)').eq('host_id', user.id).eq('persetujuan_host', 'Menunggu').order('waktu_mulai_rencana', { ascending: true });
-  const { data: ajuanInventarisHost } = await supabase.from('pengajuan_inventaris').select('*, profiles:pemohon_id(nama_lengkap, instansi), katalog_inventaris(nama_barang, satuan, pemilik_id)').eq('host_id', user.id).eq('persetujuan_host', 'Menunggu');
-  const { data: ajuanInventarisOwnerRaw } = await supabase.from('pengajuan_inventaris').select('*, profiles:pemohon_id(nama_lengkap, instansi), katalog_inventaris!inner(nama_barang, satuan, pemilik_id)').eq('katalog_inventaris.pemilik_id', user.id).eq('persetujuan_pemilik', 'Menunggu');
+  const { data: ajuanInventarisHost } = await supabase
+    .from('pengajuan_inventaris')
+    .select(`
+      *,
+      profiles:pemohon_id(nama_lengkap, instansi),
+      host:host_id(nama_lengkap),
+      katalog_inventaris(
+        nama_barang,
+        satuan,
+        kategori,
+        lokasi_simpan,
+        kategori_kepemilikan,
+        pemilik_id,
+        profiles:pemilik_id(nama_lengkap)
+      )
+    `)
+    .eq('host_id', user.id)
+    .eq('persetujuan_host', 'Menunggu');
+
+  const { data: ajuanInventarisOwnerRaw } = await supabase
+    .from('pengajuan_inventaris')
+    .select(`
+      *,
+      profiles:pemohon_id(nama_lengkap, instansi),
+      host:host_id(nama_lengkap),
+      katalog_inventaris!inner(
+        nama_barang,
+        satuan,
+        kategori,
+        lokasi_simpan,
+        kategori_kepemilikan,
+        pemilik_id,
+        profiles:pemilik_id(nama_lengkap)
+      )
+    `)
+    .eq('katalog_inventaris.pemilik_id', user.id)
+    .eq('persetujuan_pemilik', 'Menunggu');
 
   const hostReqIds = ajuanInventarisHost?.map(req => req.id) || [];
   const ajuanInventarisOwner = ajuanInventarisOwnerRaw?.filter(req => !hostReqIds.includes(req.id));
@@ -301,8 +336,171 @@ export default async function DashboardPage() {
               <div className="space-y-4">
                 {ajuanAkunBimbingan?.map((mhs: any) => (<div key={mhs.id} className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-amber-100 dark:border-slate-800 shadow-sm border-l-4 border-l-blue-600 dark:border-l-blue-500 transition-colors duration-300"><div className="flex justify-between items-start mb-3"><h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm transition-colors">Aktivasi Mahasiswa</h3><span className="text-[9px] font-black bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 px-2 py-1 rounded uppercase">Daftar</span></div><p className="text-sm font-bold text-slate-700 dark:text-slate-200 transition-colors">{mhs.nama_lengkap}</p><VerifikasiAkunButtons userId={mhs.id} /></div>))}
                 {ajuanBimbinganAlat?.map((ajuan: any) => (<div key={ajuan.id} className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-amber-100 dark:border-slate-800 shadow-sm border-l-4 border-l-indigo-500 transition-colors"><div className="flex justify-between items-start mb-3"><h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm transition-colors">{ajuan.katalog_alat?.nama_alat}</h3><span className="text-[9px] font-black bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 px-2 py-1 rounded uppercase">Alat</span></div><p className="text-[11px] text-slate-500 dark:text-slate-400 transition-colors">Pemohon: <strong>{ajuan.profiles?.nama_lengkap}</strong></p><HostActionButtons reservasiId={ajuan.id} /></div>))}
-                {ajuanInventarisHost?.map((ajuan: any) => (<div key={ajuan.id} className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-amber-100 dark:border-slate-800 shadow-sm border-l-4 border-l-emerald-500 transition-colors"><div className="flex justify-between items-start mb-3"><h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm transition-colors">Req: {ajuan.katalog_inventaris?.nama_barang}</h3><span className="text-[9px] font-black bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 px-2 py-1 rounded uppercase">Bahan</span></div><p className="text-[11px] text-slate-500 dark:text-slate-400 transition-colors">Jumlah: <strong>{ajuan.jumlah_diminta} {ajuan.katalog_inventaris?.satuan}</strong></p><InventoryActionButtons id={ajuan.id} peran="host" /></div>))}
-                {ajuanInventarisOwner?.map((ajuan: any) => (<div key={ajuan.id} className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-amber-100 dark:border-slate-800 shadow-sm border-l-4 border-l-purple-500 transition-colors"><div className="flex justify-between items-start mb-3"><h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm transition-colors">Req: {ajuan.katalog_inventaris?.nama_barang}</h3><span className="text-[9px] font-black bg-purple-50 dark:bg-purple-900/30 text-purple-600 px-2 py-1 rounded uppercase">Stok</span></div><p className="text-[11px] text-slate-500 dark:text-slate-400 transition-colors">Jumlah: <strong>{ajuan.jumlah_diminta} {ajuan.katalog_inventaris?.satuan}</strong></p><InventoryActionButtons id={ajuan.id} peran="pemilik" /></div>))}
+                {/* Pengajuan yang Membutuhkan Persetujuan Pembimbing/Host */}
+                {ajuanInventarisHost?.map((ajuan: any) => {
+                  const namaPemohon = ajuan.profiles?.nama_lengkap || 'Mahasiswa/Periset';
+                  const instansiPemohon = ajuan.profiles?.instansi || 'PRTPP BRIN';
+                  const namaHost = ajuan.host?.nama_lengkap || 'Tidak Ada Pembimbing';
+
+                  const isFasilitasLab =
+                    ajuan.katalog_inventaris?.kategori_kepemilikan === 'Fasilitas Lab' ||
+                    !ajuan.katalog_inventaris?.kategori_kepemilikan;
+
+                  const namaPemilik = isFasilitasLab
+                    ? 'Fasilitas Lab'
+                    : ajuan.katalog_inventaris?.profiles?.nama_lengkap || 'Periset Lab';
+
+                  return (
+                    <div key={ajuan.id} className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-amber-100 dark:border-slate-800 shadow-sm border-l-4 border-l-emerald-500 transition-colors space-y-3">
+                      
+                      {/* HEADER: BARANG + JUMLAH DIMINTA */}
+                      <div className="flex justify-between items-start gap-3">
+                        <div className="min-w-0">
+                          <h3 className="font-extrabold text-slate-800 dark:text-slate-100 text-sm transition-colors truncate" title={ajuan.katalog_inventaris?.nama_barang}>
+                            Req: {ajuan.katalog_inventaris?.nama_barang}
+                          </h3>
+                          <span className="inline-block text-[9px] font-black text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 rounded-md uppercase tracking-wider mt-0.5">
+                            {ajuan.katalog_inventaris?.kategori || 'Bahan Lab'}
+                          </span>
+                        </div>
+
+                        {/* BADGE JUMLAH DIMINTA DI SEBELAH KANAN */}
+                        <div className="text-right shrink-0 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/50 px-2.5 py-1 rounded-xl">
+                          <p className="text-[9px] font-extrabold text-slate-400 uppercase tracking-wider">Jumlah</p>
+                          <p className="text-xs font-black text-emerald-600 dark:text-emerald-400">
+                            {ajuan.jumlah_diminta} {ajuan.katalog_inventaris?.satuan || 'Pcs'}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* KOTAK INFO DUA KOLOM: PEMOHON & PEMILIK BAHAN */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-100 dark:border-slate-800 text-xs">
+                        {/* KOLOM KIRI: PEMOHON */}
+                        <div>
+                          <p className="text-[9px] font-extrabold uppercase text-slate-400 tracking-wider">Pemohon (Mahasiswa/Bimbingan)</p>
+                          <p className="font-bold text-slate-800 dark:text-slate-200 mt-0.5">{namaPemohon}</p>
+                          <p className="text-[10px] text-slate-500 dark:text-slate-400">{instansiPemohon}</p>
+                        </div>
+
+                        {/* KOLOM KANAN: PEMILIK BAHAN */}
+                        <div className="sm:border-l sm:border-slate-200/60 dark:sm:border-slate-700/60 sm:pl-3">
+                          <p className="text-[9px] font-extrabold uppercase text-slate-400 tracking-wider">Sumber / Pemilik Bahan</p>
+                          <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-extrabold mt-0.5 ${
+                            isFasilitasLab
+                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                              : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                          }`}>
+                            {isFasilitasLab ? 'Fasilitas Lab' : 'Pribadi/Proyek'}
+                          </span>
+                          <p className="text-[10px] font-semibold text-slate-600 dark:text-slate-300 mt-0.5">
+                            {namaPemilik}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* ACTION BUTTONS & MODAL */}
+                      <InventoryActionButtons
+                        id={ajuan.id}
+                        peran="host"
+                        detail={{
+                          namaPemohon,
+                          instansiPemohon,
+                          namaHost,
+                          namaBarang: ajuan.katalog_inventaris?.nama_barang || 'Bahan Lab',
+                          jumlahDiminta: ajuan.jumlah_diminta || 0,
+                          satuanBarang: ajuan.katalog_inventaris?.satuan || 'Pcs',
+                          kategoriKepemilikan: ajuan.katalog_inventaris?.kategori_kepemilikan || 'Fasilitas Lab',
+                          namaPemilik,
+                          lokasiSimpan: ajuan.katalog_inventaris?.lokasi_simpan || 'Lab Utama',
+                          catatanPemohon: ajuan.tujuan_penggunaan || '-'
+                        }}
+                      />
+                    </div>
+                  );
+                })}
+
+                {/* Pengajuan yang Membutuhkan Persetujuan Pemilik Bahan */}
+                {ajuanInventarisOwner?.map((ajuan: any) => {
+                  const namaPemohon = ajuan.profiles?.nama_lengkap || 'Mahasiswa/Periset';
+                  const instansiPemohon = ajuan.profiles?.instansi || 'PRTPP BRIN';
+                  const namaHost = ajuan.host?.nama_lengkap || 'Tidak Ada Pembimbing';
+
+                  const isFasilitasLab =
+                    ajuan.katalog_inventaris?.kategori_kepemilikan === 'Fasilitas Lab' ||
+                    !ajuan.katalog_inventaris?.kategori_kepemilikan;
+
+                  const namaPemilik = isFasilitasLab
+                    ? 'Fasilitas Lab'
+                    : ajuan.katalog_inventaris?.profiles?.nama_lengkap || 'Periset Lab';
+
+                  return (
+                    <div key={ajuan.id} className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-amber-100 dark:border-slate-800 shadow-sm border-l-4 border-l-purple-500 transition-colors space-y-3">
+                      
+                      {/* HEADER: BARANG + JUMLAH DIMINTA */}
+                      <div className="flex justify-between items-start gap-3">
+                        <div className="min-w-0">
+                          <h3 className="font-extrabold text-slate-800 dark:text-slate-100 text-sm transition-colors truncate" title={ajuan.katalog_inventaris?.nama_barang}>
+                            Req: {ajuan.katalog_inventaris?.nama_barang}
+                          </h3>
+                          <span className="inline-block text-[9px] font-black text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-950/50 px-2 py-0.5 rounded-md uppercase tracking-wider mt-0.5">
+                            {ajuan.katalog_inventaris?.kategori || 'Bahan Lab'}
+                          </span>
+                        </div>
+
+                        {/* BADGE JUMLAH DIMINTA DI SEBELAH KANAN */}
+                        <div className="text-right shrink-0 bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-900/50 px-2.5 py-1 rounded-xl">
+                          <p className="text-[9px] font-extrabold text-slate-400 uppercase tracking-wider">Jumlah</p>
+                          <p className="text-xs font-black text-purple-600 dark:text-purple-400">
+                            {ajuan.jumlah_diminta} {ajuan.katalog_inventaris?.satuan || 'Pcs'}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* KOTAK INFO DUA KOLOM: PEMOHON & PEMILIK BAHAN */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-100 dark:border-slate-800 text-xs">
+                        {/* KOLOM KIRI: PEMOHON */}
+                        <div>
+                          <p className="text-[9px] font-extrabold uppercase text-slate-400 tracking-wider">Pemohon (Mahasiswa/Bimbingan)</p>
+                          <p className="font-bold text-slate-800 dark:text-slate-200 mt-0.5">{namaPemohon}</p>
+                          <p className="text-[10px] text-slate-500 dark:text-slate-400">{instansiPemohon}</p>
+                        </div>
+
+                        {/* KOLOM KANAN: PEMILIK BAHAN */}
+                        <div className="sm:border-l sm:border-slate-200/60 dark:sm:border-slate-700/60 sm:pl-3">
+                          <p className="text-[9px] font-extrabold uppercase text-slate-400 tracking-wider">Sumber / Pemilik Bahan</p>
+                          <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-extrabold mt-0.5 ${
+                            isFasilitasLab
+                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                              : 'bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300'
+                          }`}>
+                            {isFasilitasLab ? 'Fasilitas Lab' : 'Periset Lab'}
+                          </span>
+                          <p className="text-[10px] font-semibold text-slate-600 dark:text-slate-300 mt-0.5">
+                            {namaPemilik}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* ACTION BUTTONS & MODAL */}
+                      <InventoryActionButtons
+                        id={ajuan.id}
+                        peran="pemilik"
+                        detail={{
+                          namaPemohon,
+                          instansiPemohon,
+                          namaHost,
+                          namaBarang: ajuan.katalog_inventaris?.nama_barang || 'Bahan Lab',
+                          jumlahDiminta: ajuan.jumlah_diminta || 0,
+                          satuanBarang: ajuan.katalog_inventaris?.satuan || 'Pcs',
+                          kategoriKepemilikan: ajuan.katalog_inventaris?.kategori_kepemilikan || 'Periset Lab',
+                          namaPemilik,
+                          lokasiSimpan: ajuan.katalog_inventaris?.lokasi_simpan || 'Lab Utama',
+                          catatanPemohon: ajuan.tujuan_penggunaan || ajuan.catatan || '-'
+                        }}
+                      />
+                    </div>
+                  );
+                })}
                 {ajuanLemburHost?.map((ajuan: any) => (<div key={ajuan.id} className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-amber-100 dark:border-slate-800 shadow-sm border-l-4 border-l-amber-400 transition-colors"><div className="flex justify-between items-start mb-3"><h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm transition-colors">Izin Lembur</h3><span className="text-[9px] font-black bg-amber-50 text-amber-600 px-2 py-1 rounded uppercase">Akses</span></div><p className="text-[11px] text-slate-500 dark:text-slate-400 transition-colors">Pemohon: <strong>{ajuan.profiles?.nama_lengkap}</strong></p><LemburActionButtons id={ajuan.id} peran="host" /></div>))}
                 {ajuanPerpanjanganHost?.map((ajuan: any) => (<div key={ajuan.id} className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-amber-100 dark:border-slate-800 shadow-sm border-l-4 border-l-orange-500 transition-colors"><div className="flex justify-between items-start mb-3"><h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm transition-colors">Perpanjangan</h3><span className="text-[9px] font-black bg-orange-50 text-orange-600 px-2 py-1 rounded uppercase">Waktu</span></div><p className="text-[11px] text-slate-500 dark:text-slate-400 transition-colors">Pemohon: <strong>{ajuan.profiles?.nama_lengkap}</strong></p><PerpanjanganActionButtons id={ajuan.id} peran="host" /></div>))}
                 {ajuanBebasLabHost?.map((ajuan: any) => (<div key={ajuan.id} className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-amber-100 dark:border-slate-800 shadow-sm border-l-4 border-l-teal-500 transition-colors"><div className="flex justify-between items-start mb-3"><h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm transition-colors">Bebas Lab</h3><span className="text-[9px] font-black bg-teal-50 text-teal-600 px-2 py-1 rounded uppercase">Final</span></div><p className="text-[11px] text-slate-500 dark:text-slate-400 mb-2 transition-colors">Pemohon: <strong>{ajuan.profiles?.nama_lengkap}</strong></p><BebasLabActionButtons id={ajuan.id} peran="host" /></div>))}

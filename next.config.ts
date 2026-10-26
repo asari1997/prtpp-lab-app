@@ -4,10 +4,10 @@ import withPWAInit from "@ducanh2912/next-pwa";
 
 const withPWA = withPWAInit({
   dest: "public",
-  disable: false, // <-- Ubah ke false agar Service Worker aktif saat pengujian lokal (dev)
+  disable: false,
   register: true,
   skipWaiting: true,
-  customWorkerSrc: "worker", // Membaca file listener push dari folder worker/index.ts
+  customWorkerSrc: "worker",
 });
 
 const nextConfig: NextConfig = {
@@ -15,7 +15,13 @@ const nextConfig: NextConfig = {
     ignoreBuildErrors: true,
   },
   
-  turbopack: {},
+  // Mencegah kehabisan memori saat generasi halaman di Netlify
+  experimental: {
+    workerThreads: false,
+    cpus: 1,
+  },
+
+  productionBrowserSourceMaps: false,
 
   webpack: (config, { isServer }) => {
     if (isServer) {

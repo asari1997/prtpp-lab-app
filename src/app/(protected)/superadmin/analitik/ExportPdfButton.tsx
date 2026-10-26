@@ -187,22 +187,75 @@ export default function ExportPdfButton({ period = '30d' }: ExportPdfButtonProps
         doc.setFont('helvetica', 'normal');
         doc.text(`Rincian kapasitas, waktu pemesanan (booking), realisasi penggunaan, dan tingkat pemanfaatan instrumen.`, 14, currentY + 4.5);
         
-        currentY += 9;
+        // RINCIAN PARAMETER PENENTUAN STATUS UTILISASI
+        doc.setFontSize(7.5);
+        doc.setFont('helvetica', 'italic');
+        const paramText = `* Parameter Status Utilisasi: Ekstrem (> 100% dari Kapasitas Max), Optimal (50% – 100%), Rendah (< 50%), Perbaikan (Dalam Pemeliharaan), Rusak (Tidak Dapat Digunakan).`;
+        const splitParam = doc.splitTextToSize(paramText, 180);
+        doc.text(splitParam, 14, currentY + 8.5);
+
+        currentY += 8.5 + (splitParam.length * 3) + 2;
 
         locationsData.forEach((loc: any) => {
           if (!loc.daftar_alat_detailed || loc.daftar_alat_detailed.length === 0) return;
 
-          if (currentY > 240) {
+          if (currentY > 230) {
             doc.addPage();
             currentY = 15;
           }
 
+          // HITUNG RINGKASAN STATUS OPTIMALISASI PER LAB
+          let totalEkstrem = 0;
+          let totalOptimal = 0;
+          let totalRendah = 0;
+          let totalPerbaikan = 0;
+          let totalRusak = 0;
+
+          loc.daftar_alat_detailed.forEach((alat: any) => {
+            const ket = (alat.keterangan_utilisasi || '').toLowerCase();
+            const status = (alat.status_alat || '').toLowerCase();
+
+            if (status.includes('perbaikan')) totalPerbaikan++;
+            else if (status.includes('rusak')) totalRusak++;
+            else if (ket.includes('ekstrem')) totalEkstrem++;
+            else if (ket.includes('optimal')) totalOptimal++;
+            else totalRendah++;
+          });
+
           doc.setFont('helvetica', 'bold');
           doc.setFontSize(9);
           doc.text(`• Lokasi: ${loc.nama_lokasi}`, 14, currentY);
-          currentY += 3;
+          currentY += 4;
 
-          const tableBody = loc.daftar_alat_detailed.map((alat: any, i: number) => [
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(7.5);
+          doc.text(`Ringkasan Utilisasi: ${totalEkstrem} Ekstrem, ${totalOptimal} Optimal, ${totalRendah} Rendah, ${totalPerbaikan} Perbaikan, ${totalRusak} Rusak`, 16, currentY);
+          currentY += 3.5;
+
+          // PENGURUTAN ALAT: EKSTREM -> OPTIMAL -> RENDAH -> PERBAIKAN -> RUSAK
+          const statusPriority: Record<string, number> = {
+            'ekstrem': 1,
+            'optimal': 2,
+            'rendah': 3,
+            'perbaikan': 4,
+            'rusak': 5
+          };
+
+          const sortedAlatList = [...loc.daftar_alat_detailed].sort((a: any, b: any) => {
+            const getRank = (item: any) => {
+              const status = (item.status_alat || '').toLowerCase();
+              const ket = (item.keterangan_utilisasi || '').toLowerCase();
+              if (status.includes('perbaikan')) return statusPriority['perbaikan'];
+              if (status.includes('rusak')) return statusPriority['rusak'];
+              if (ket.includes('ekstrem')) return statusPriority['ekstrem'];
+              if (ket.includes('optimal')) return statusPriority['optimal'];
+              return statusPriority['rendah'];
+            };
+
+            return getRank(a) - getRank(b);
+          });
+
+          const tableBody = sortedAlatList.map((alat: any, i: number) => [
             i + 1,
             alat.nama_alat,
             alat.status_alat,
@@ -246,7 +299,6 @@ export default function ExportPdfButton({ period = '30d' }: ExportPdfButtonProps
     }
   };
 
-  // 100% IDENTIK ANTARA SSR DAN CLIENT HYDRATION UNTUK MENCEGAH HYDRATION ERROR
   const buttonClassName = "px-4 py-2 bg-rose-600 hover:bg-rose-700 active:scale-95 text-white rounded-xl font-bold text-xs flex items-center gap-2 shadow-sm transition-all whitespace-nowrap shrink-0";
 
   if (!isMounted) {

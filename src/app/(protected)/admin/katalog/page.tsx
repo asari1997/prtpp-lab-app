@@ -3,7 +3,8 @@ import { createClient } from '../../../../lib/supabase/server';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import DeleteAlatButton from './DeleteAlatButton'; 
-import QrCodeAlatModal from './QrCodeAlatModal'; // 👈 Import Komponen Modal QR Code
+import QrCodeAlatModal from './QrCodeAlatModal'; 
+import RiwayatAlatModal from './RiwayatAlatModal';
 
 export const dynamic = 'force-dynamic';
 
@@ -254,6 +255,7 @@ export default async function AdminKatalogPage(props: {
       </form>
 
       {/* TABEL DATA INSTRUMEN */}
+      {/* TABEL DATA INSTRUMEN */}
       {alat && alat.length > 0 ? (
         <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm transition-colors duration-300">
           <div className="overflow-x-auto">
@@ -278,9 +280,9 @@ export default async function AdminKatalogPage(props: {
                       
                       {/* Nama Alat & Badges Aturan */}
                       <td className="p-5">
-                        <p className="font-bold text-slate-800 dark:text-slate-100 transition-colors">
-                          {item.nama_alat}
-                        </p>
+                        {/* 👈 2. Ganti nama_alat dengan komponen modal riwayat */}
+                        <RiwayatAlatModal alatId={item.id} namaAlat={item.nama_alat} />
+
                         <div className="flex flex-wrap items-center gap-1.5 mt-1">
                           {isWajibAcc && (
                             <span className="bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 text-[9px] font-extrabold px-1.5 py-0.5 rounded border border-amber-200 dark:border-amber-900/40">
@@ -334,7 +336,6 @@ export default async function AdminKatalogPage(props: {
                       {/* Tombol Aksi */}
                       <td className="p-5">
                         <div className="flex items-center justify-center gap-2">
-                          {/* 👈 MODAL QR CODE ALAT */}
                           <QrCodeAlatModal 
                             id={item.id} 
                             namaAlat={item.nama_alat} 

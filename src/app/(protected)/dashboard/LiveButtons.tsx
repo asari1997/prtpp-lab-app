@@ -27,9 +27,17 @@ interface LiveButtonsProps {
   mulaiRencana: string;
   selesaiRencana: string;
   reservasiFull: any; 
+  semuaJadwalHariIni?: any[]; // Tambahkan prop ini dari dashboard parent
 }
 
-export default function LiveButtons({ id, status, mulaiRencana, selesaiRencana, reservasiFull }: LiveButtonsProps) {
+export default function LiveButtons({ 
+  id, 
+  status, 
+  mulaiRencana, 
+  selesaiRencana, 
+  reservasiFull,
+  semuaJadwalHariIni = [] 
+}: LiveButtonsProps) {
   const [isPending, startTransition] = useTransition();
   const [currentTime, setCurrentTime] = useState(new Date());
   const [showLogbook, setShowLogbook] = useState(false);
@@ -50,25 +58,46 @@ export default function LiveButtons({ id, status, mulaiRencana, selesaiRencana, 
   };
 
   // =========================================================================
-  // LOGIKA BARU: GRACE PERIOD 30 MENIT & WAKTU TOLERANSI MULAI
+  // DETEKSI PENGGUNAAN BERSAMAAN (OVERLAP) DENGAN USER LAIN
+  // =========================================================================
+  const getOverlappingUsers = () => {
+    if (!semuaJadwalHariIni || semuaJadwalHariIni.length === 0) return [];
+
+    const myStart = new Date(mulaiRencana).getTime();
+    const myEnd = new Date(selesaiRencana).getTime();
+    const myAlatId = reservasiFull?.alat_id;
+
+    return semuaJadwalHariIni.filter((other: any) => {
+      if (other.id === id) return false; // Abaikan reservasi milik sendiri
+      if (other.alat_id !== myAlatId) return false; // Harus alat yang sama
+
+      const otherStart = new Date(other.waktu_mulai_rencana).getTime();
+      const otherEnd = new Date(other.waktu_selesai_rencana).getTime();
+
+      // Cek bersirisan jam
+      return myStart < otherEnd && myEnd > otherStart;
+    });
+  };
+
+  const overlappingUsers = getOverlappingUsers();
+  const hasOverlap = overlappingUsers.length > 0;
+
+  // =========================================================================
+  // LOGIKA GRACE PERIOD 30 MENIT & WAKTU TOLERANSI MULAI
   // =========================================================================
   const startTime = new Date(mulaiRencana);
-  
-  // Asumsi: Waktu disetujui tersimpan di updated_at saat admin klik ACC
-  // Jika tidak ada updated_at, fallback ke startTime
   const approvalTime = new Date(reservasiFull?.updated_at || mulaiRencana); 
 
-  const toleranceStartMinutes = 15; // Bisa klik 15 mnt sebelum mulai
-  const toleranceEndMinutes = 30;   // Waktu hangus (Grace period) 30 mnt setelah disetujui
+  const toleranceStartMinutes = 15;
+  const toleranceEndMinutes = 30;
 
-  // 1. Kapan tombol mulai muncul? (H-15 Menit dari jadwal rencana)
   const isAllowedToStart = currentTime.getTime() >= (startTime.getTime() - toleranceStartMinutes * 60000);
 
-  // 2. Kapan tombol mulai HANGUS? (Max dari: Jadwal Mulai ATAU Waktu Approval + 30 Menit)
-  // Hal ini melindungi periset jika admin telat approve. Periset tetap punya 30 menit penuh sejak di-ACC.
   const baseLimitTime = Math.max(startTime.getTime(), approvalTime.getTime());
   const limitToStart = baseLimitTime + (toleranceEndMinutes * 60000);
   const isGracePeriodExpired = currentTime.getTime() > limitToStart;
+
+  const remainingToleranceMinutes = Math.max(0, Math.ceil((limitToStart - currentTime.getTime()) / 60000));
 
   // =========================================================================
   // HELPER WHATSAPP & LOKASI
@@ -187,12 +216,47 @@ export default function LiveButtons({ id, status, mulaiRencana, selesaiRencana, 
     <>
       {status !== 'Disetujui' && status !== 'Sedang Berjalan' && status !== 'Selesai' && renderStatusPemantauan()}
 
+      {/* NOTIFIKASI OVERLAP / PENGGUNAAN BERSAMAAN */}
+      {hasOverlap && (status === 'Disetujui' || status === 'Sedang Berjalan') && (
+        <div className="mt-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/50 rounded-xl p-3 text-amber-800 dark:text-amber-300 text-[11px] leading-relaxed">
+          <p>
+            Alat ini juga sedang/akan digunakan bersamaan oleh:{' '}
+            {overlappingUsers.map((over: any, idx: number) => {
+              const namaUser = over.profiles?.nama_lengkap || 'Periset';
+              const noHpFormatted = formatWANumber(over.profiles?.no_hp);
+              const waLink = noHpFormatted 
+                ? `https://wa.me/${noHpFormatted}?text=${encodeURIComponent(`Halo ${namaUser}, saya melihat reservasi kita bersamaan untuk alat ${reservasiFull?.katalog_alat?.nama_alat}.`)}`
+                : null;
+
+              return (
+                <span key={over.id || idx}>
+                  {idx > 0 && ', '}
+                  {waLink ? (
+                    <a 
+                      href={waLink} 
+                      target="_blank" 
+                      rel="noopener noreferrer" 
+                      className="font-extrabold text-amber-900 dark:text-amber-200 underline hover:text-amber-700"
+                    >
+                      {namaUser} 💬
+                    </a>
+                  ) : (
+                    <strong className="font-extrabold">{namaUser}</strong>
+                  )}
+                </span>
+              );
+            })}
+            . Harap saling berkoordinasi untuk pengaturan parameter uji/alat.
+          </p>
+        </div>
+      )}
+
       {status === 'Disetujui' && (
-        <div className="mt-3">
+        <div className="mt-3 space-y-2">
           {!isAllowedToStart ? (
-            <div className="bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-500 text-[11px] font-bold py-3 rounded-xl text-center italic flex items-center justify-center gap-2 transition-colors duration-300">
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-              Tombol aktif {toleranceStartMinutes} menit sebelum jadwal
+            <div className="bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-500 text-[11px] font-bold py-3 px-3 rounded-xl text-center italic flex items-center justify-center gap-2 transition-colors duration-300">
+              <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+              <span>Tombol aktif {toleranceStartMinutes} menit sebelum jadwal</span>
             </div>
           ) : isGracePeriodExpired ? (
             <div className="bg-rose-50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900/50 text-rose-600 dark:text-rose-400 text-[11px] font-bold py-2.5 rounded-xl text-center flex flex-col items-center justify-center transition-colors duration-300">
@@ -203,25 +267,52 @@ export default function LiveButtons({ id, status, mulaiRencana, selesaiRencana, 
               <span className="text-[9px] font-medium opacity-80 mt-0.5">Sesi akan otomatis dibatalkan sistem.</span>
             </div>
           ) : (
-            <button 
-              onClick={handleActionMulai}
-              disabled={isPending}
-              className="w-full bg-indigo-600 dark:bg-indigo-600 hover:bg-indigo-700 dark:hover:bg-indigo-500 text-white text-sm font-bold py-3 rounded-xl transition-all flex justify-center items-center gap-2 shadow-sm disabled:opacity-50 cursor-pointer"
-            >
-              {isPending ? 'Memproses...' : '▶ Mulai Gunakan Alat'}
-            </button>
+            <>
+              <button 
+                onClick={handleActionMulai}
+                disabled={isPending}
+                className="w-full bg-indigo-600 dark:bg-indigo-600 hover:bg-indigo-700 dark:hover:bg-indigo-500 text-white text-sm font-bold py-3 rounded-xl transition-all flex justify-center items-center gap-2 shadow-sm disabled:opacity-50 cursor-pointer"
+              >
+                {isPending ? 'Memproses...' : '▶ Mulai Gunakan Alat'}
+              </button>
+
+              <div className="bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900/50 rounded-xl p-2.5 text-[11px] text-indigo-800 dark:text-indigo-300 transition-colors">
+                <div className="flex items-start gap-2">
+                  <span className="text-xs">💡</span>
+                  <div className="space-y-0.5">
+                    <p className="font-bold leading-tight">
+                      Klik <strong className="font-extrabold text-indigo-900 dark:text-indigo-200">"Mulai Gunakan Alat"</strong> saat Anda tiba di laboratorium.
+                    </p>
+                    <p className="text-[10px] text-indigo-600 dark:text-indigo-400 font-medium">
+                      ⏳ Sisa waktu toleransi presensi: <strong className="font-bold text-amber-600 dark:text-amber-400">{remainingToleranceMinutes} menit</strong> lagi.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </>
           )}
         </div>
       )}
 
       {status === 'Sedang Berjalan' && (
-        <button 
-          onClick={handleSelesaiClick}
-          disabled={isPending}
-          className="w-full mt-3 bg-emerald-600 dark:bg-emerald-600 hover:bg-emerald-700 dark:hover:bg-emerald-500 text-white text-sm font-bold py-3 rounded-xl transition-all flex justify-center items-center gap-2 shadow-md shadow-emerald-600/20 disabled:opacity-50 animate-pulse hover:animate-none cursor-pointer"
-        >
-          Selesai & Isi Logbook
-        </button>
+        <div className="mt-3 space-y-2">
+          <button 
+            onClick={handleSelesaiClick}
+            disabled={isPending}
+            className="w-full bg-emerald-600 dark:bg-emerald-600 hover:bg-emerald-700 dark:hover:bg-emerald-500 text-white text-sm font-bold py-3 rounded-xl transition-all flex justify-center items-center gap-2 shadow-md shadow-emerald-600/20 disabled:opacity-50 animate-pulse hover:animate-none cursor-pointer"
+          >
+            Selesai & Isi Logbook
+          </button>
+
+          <div className="bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-100 dark:border-emerald-900/50 rounded-xl p-2.5 text-[11px] text-emerald-800 dark:text-emerald-300 transition-colors">
+            <div className="flex items-start gap-2">
+              <span className="text-xs">📝</span>
+              <p className="leading-tight">
+                Pastikan Anda juga mencatat penggunaan pada <strong className="font-extrabold text-emerald-900 dark:text-emerald-200">logbook fisik</strong> di samping alat dan menjaga kebersihan area pengujian.
+              </p>
+            </div>
+          </div>
+        </div>
       )}
 
       {showLogbook && (

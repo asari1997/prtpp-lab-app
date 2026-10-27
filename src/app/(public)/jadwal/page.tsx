@@ -39,10 +39,9 @@ export default async function JadwalPublikPage() {
       waktu_selesai_rencana,
       status_reservasi,
       profiles!user_id ( nama_lengkap, instansi, no_hp ), 
-      katalog_alat ( nama_alat, lokasi )
+      katalog_alat ( nama_alat, lokasi, bisa_digunakan_bersama )
     `)
     .in('status_reservasi', ['Disetujui', 'Sedang Berjalan'])
-    // PERBAIKAN 1: Filter berdasarkan waktu_selesai agar reservasi multi-hari yang mulai di hari-hari sebelumnya tetap terambil
     .gte('waktu_selesai_rencana', startOfToday.toISOString())
     .order('waktu_mulai_rencana', { ascending: true });
 
@@ -53,14 +52,12 @@ export default async function JadwalPublikPage() {
     const tglMulai = new Date(curr.waktu_mulai_rencana);
     const tglSelesai = new Date(curr.waktu_selesai_rencana);
 
-    // Iterasi dari tanggal mulai (atau dari hari ini jika mulainya sudah lewat) hingga tanggal selesai
     const loopDate = new Date(Math.max(tglMulai.getTime(), startOfToday.getTime()));
     loopDate.setHours(0, 0, 0, 0);
 
     const endDate = new Date(tglSelesai);
     endDate.setHours(0, 0, 0, 0);
 
-    // Tandai apakah jadwal ini multi-hari
     const isMultiHari = tglMulai.toDateString() !== tglSelesai.toDateString();
 
     while (loopDate <= endDate) {
@@ -72,14 +69,12 @@ export default async function JadwalPublikPage() {
         groupedJadwal[dateKey] = [];
       }
 
-      // Masukkan entri jadwal (tambahkan flag isMultiHari & status kelanjutan jika diperlukan)
       groupedJadwal[dateKey].push({
         ...curr,
         isMultiHari,
         tanggalTampil: loopDate.toISOString()
       });
 
-      // Geser ke hari berikutnya (+1 hari)
       loopDate.setDate(loopDate.getDate() + 1);
     }
   });

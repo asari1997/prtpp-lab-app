@@ -23,8 +23,10 @@ export default async function DeepAnalyticsPage(props: { searchParams: SearchPar
   // Parse Search Params
   const searchParams = await props.searchParams;
   const period = searchParams?.period || '30d';
+  const burnPage = Math.max(Number(searchParams?.burnPage || 1), 1);
+  const BURN_ITEMS_PER_PAGE = 9;
 
-  // 2. Query Data Agregasi Lengkap (Termasuk log_stok_inventaris)
+  // 2. Query Data Agregasi Lengkap
   const [
     { data: allReservasi },
     { data: allAlat },
@@ -139,10 +141,10 @@ export default async function DeepAnalyticsPage(props: { searchParams: SearchPar
   const uptimeRate = Math.round((alatTersedia / totalAlat) * 100);
 
   // =========================================================================
-  // 3. HEATMAP JAM SIBUK
+  // 3. HEATMAP JAM SIBUK (SENIN - MINGGU)
   // =========================================================================
-  const heatmap: number[][] = Array.from({ length: 5 }, () => Array(4).fill(0));
-  const namaHari = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat'];
+  const heatmap: number[][] = Array.from({ length: 7 }, () => Array(4).fill(0));
+  const namaHari = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
   const labelWaktu = ['08:00 - 10:00', '10:00 - 12:00', '13:00 - 15:00', '15:00 - 17:00'];
 
   reservasi.forEach(r => {
@@ -150,10 +152,10 @@ export default async function DeepAnalyticsPage(props: { searchParams: SearchPar
       const startMs = parseToMs(r.waktu_mulai_rencana);
       if (startMs && startMs >= startDateMs) {
         const d = new Date(startMs);
-        const dayIdx = d.getDay() - 1;
+        const dayIdx = (d.getDay() + 6) % 7; // Convert: 0(Sun)->6(Minggu), 1(Mon)->0(Senin)
         const jam = d.getHours();
 
-        if (dayIdx >= 0 && dayIdx < 5) {
+        if (dayIdx >= 0 && dayIdx < 7) {
           let timeBlock = -1;
           if (jam >= 8 && jam < 10) timeBlock = 0;
           else if (jam >= 10 && jam < 12) timeBlock = 1;
@@ -198,7 +200,7 @@ export default async function DeepAnalyticsPage(props: { searchParams: SearchPar
   });
 
   const sortedDisiplinUsers = [...processedUsers].sort((a, b) => b.poin_disiplin - a.poin_disiplin);
-  const topDisiplin = sortedDisiplinUsers.slice(0, 5);
+  const topDisiplin = sortedDisiplinUsers.slice(0, 6);
 
   const userPerluEvaluasi = [...processedUsers]
     .filter(u => u.poin_disiplin < 70)
@@ -210,7 +212,7 @@ export default async function DeepAnalyticsPage(props: { searchParams: SearchPar
     : 100;
 
   // =========================================================================
-  // 5. ESTIMASI BURN RATE LOGISTIK (DIHITUNG DARI LOG STOK INVENTARIS)
+  // 5. ESTIMASI BURN RATE LOGISTIK & PAGINASI
   // =========================================================================
   const konsumsiMap: Record<string, { nama: string; totalDipakai: number; stokSisa: number; satuan: string }> = {};
 
@@ -218,7 +220,6 @@ export default async function DeepAnalyticsPage(props: { searchParams: SearchPar
     konsumsiMap[s.id] = { nama: s.nama_barang, totalDipakai: 0, stokSisa: s.stok, satuan: s.satuan };
   });
 
-  // Hitung total pemakaian dari log_stok_inventaris (hanya perubahan bernilai negatif)
   logStok.forEach(log => {
     const logMs = parseToMs(log.created_at);
     if (logMs && logMs >= startDateMs && log.inventaris_id && konsumsiMap[log.inventaris_id]) {
@@ -229,11 +230,17 @@ export default async function DeepAnalyticsPage(props: { searchParams: SearchPar
     }
   });
 
-  const daftarBurnRate = Object.values(konsumsiMap).map(b => {
+  const fullBurnRateList = Object.values(konsumsiMap).map(b => {
     const lajuHarian = b.totalDipakai / (faktorHari || 1);
     const estimasiHariHabis = lajuHarian > 0 ? Math.round(b.stokSisa / lajuHarian) : 999;
     return { ...b, lajuHarian, estimasiHariHabis };
-  }).sort((a, b) => a.estimasiHariHabis - b.estimasiHariHabis).slice(0, 6);
+  }).sort((a, b) => a.estimasiHariHabis - b.estimasiHariHabis);
+
+  const totalBurnRateItems = fullBurnRateList.length;
+  const totalBurnPages = Math.ceil(totalBurnRateItems / BURN_ITEMS_PER_PAGE) || 1;
+  const currentBurnPage = Math.min(burnPage, totalBurnPages);
+  const burnStartIndex = (currentBurnPage - 1) * BURN_ITEMS_PER_PAGE;
+  const paginatedBurnRate = fullBurnRateList.slice(burnStartIndex, burnStartIndex + BURN_ITEMS_PER_PAGE);
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-8 space-y-8 pb-24 transition-colors duration-300">
@@ -266,7 +273,7 @@ export default async function DeepAnalyticsPage(props: { searchParams: SearchPar
             ].map(p => (
               <Link
                 key={p.key}
-                href={`/superadmin/analitik?period=${p.key}`}
+                href={`/superadmin/analitik?period=${p.key}&burnPage=1`}
                 className={`flex-1 sm:flex-initial px-3 py-1.5 text-xs font-extrabold rounded-xl text-center transition-all ${
                   period === p.key
                     ? 'bg-blue-600 text-white shadow-sm'
@@ -318,7 +325,7 @@ export default async function DeepAnalyticsPage(props: { searchParams: SearchPar
         <div className="bg-amber-50 dark:bg-amber-950/20 p-5 rounded-3xl border border-amber-100 dark:border-amber-900/40 shadow-sm">
           <p className="text-xs font-bold text-amber-600 uppercase tracking-wider mb-1">Bahan Fasilitas Kritis</p>
           <p className="text-3xl font-black text-amber-800 dark:text-amber-200">
-            {daftarBurnRate.filter(b => b.estimasiHariHabis <= 14).length} <span className="text-sm font-bold">Barang</span>
+            {fullBurnRateList.filter(b => b.estimasiHariHabis <= 14).length} <span className="text-sm font-bold">Barang</span>
           </p>
           <p className="text-[11px] text-amber-700 dark:text-amber-400 mt-1">Estimasi habis dalam &lt; 14 hari</p>
         </div>
@@ -417,16 +424,16 @@ export default async function DeepAnalyticsPage(props: { searchParams: SearchPar
 
       </section>
 
-      {/* SEKSI 2: HEATMAP JAM SIBUK & KEPATUHAN LENGKAP */}
+      {/* SEKSI 2: HEATMAP JAM SIBUK (DENGAN SABTU & MINGGU) & KEPATUHAN LENGKAP */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         
         {/* HEATMAP JAM & HARI */}
         <section className="lg:col-span-6 bg-white dark:bg-slate-900 p-6 md:p-8 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between">
           <div>
             <h2 className="text-base font-extrabold text-slate-800 dark:text-slate-100 uppercase tracking-wider flex items-center gap-2 mb-1">
-              <span className="w-2.5 h-2.5 rounded-full bg-purple-600"></span> Heatmap Kepadatan Jadwal
+              <span className="w-2.5 h-2.5 rounded-full bg-purple-600"></span> Heatmap Kepadatan Jadwal (7 Hari Seminggu)
             </h2>
-            <p className="text-xs text-slate-400 mb-6">Pola waktu terpadat pada periode {labelPeriode} untuk perencanaan piket.</p>
+            <p className="text-xs text-slate-400 mb-6">Pola waktu terpadat pada periode {labelPeriode} termasuk hari libur/lembur.</p>
           </div>
 
           <div className="overflow-x-auto">
@@ -436,28 +443,34 @@ export default async function DeepAnalyticsPage(props: { searchParams: SearchPar
                 {labelWaktu.map((w, i) => <div key={i} title={w}>{w.split(' - ')[0]}</div>)}
               </div>
 
-              {namaHari.map((hari, dIdx) => (
-                <div key={hari} className="grid grid-cols-5 gap-2 items-center">
-                  <span className="text-xs font-bold text-slate-600 dark:text-slate-300">{hari}</span>
-                  {heatmap[dIdx].map((val, tIdx) => {
-                    const intensitas = val / maxHeatmapCell;
-                    const bgClass = val === 0 ? 'bg-slate-100 dark:bg-slate-800 text-slate-400' :
-                      intensitas < 0.3 ? 'bg-purple-100 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 font-bold' :
-                      intensitas < 0.7 ? 'bg-purple-300 dark:bg-purple-800 text-purple-950 dark:text-white font-extrabold' :
-                      'bg-purple-600 text-white font-black shadow-sm';
+              {namaHari.map((hari, dIdx) => {
+                const isWeekend = dIdx >= 5;
 
-                    return (
-                      <div 
-                        key={tIdx} 
-                        className={`h-10 rounded-xl flex items-center justify-center text-xs transition-transform hover:scale-105 cursor-help ${bgClass}`}
-                        title={`${hari} (${labelWaktu[tIdx]}): ${val} Sesi`}
-                      >
-                        {val > 0 ? val : '-'}
-                      </div>
-                    );
-                  })}
-                </div>
-              ))}
+                return (
+                  <div key={hari} className="grid grid-cols-5 gap-2 items-center">
+                    <span className={`text-xs font-bold ${isWeekend ? 'text-amber-600 dark:text-amber-400' : 'text-slate-600 dark:text-slate-300'}`}>
+                      {hari} {isWeekend && <span className="text-[9px] font-normal italic">(Libur)</span>}
+                    </span>
+                    {heatmap[dIdx].map((val, tIdx) => {
+                      const intensitas = val / maxHeatmapCell;
+                      const bgClass = val === 0 ? 'bg-slate-100 dark:bg-slate-800 text-slate-400' :
+                        intensitas < 0.3 ? 'bg-purple-100 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 font-bold' :
+                        intensitas < 0.7 ? 'bg-purple-300 dark:bg-purple-800 text-purple-950 dark:text-white font-extrabold' :
+                        'bg-purple-600 text-white font-black shadow-sm';
+
+                      return (
+                        <div 
+                          key={tIdx} 
+                          className={`h-9 rounded-xl flex items-center justify-center text-xs transition-transform hover:scale-105 cursor-help ${bgClass}`}
+                          title={`${hari} (${labelWaktu[tIdx]}): ${val} Sesi`}
+                        >
+                          {val > 0 ? val : '-'}
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })}
             </div>
           </div>
 
@@ -508,7 +521,7 @@ export default async function DeepAnalyticsPage(props: { searchParams: SearchPar
                 </h3>
                 {userPerluEvaluasi.length > 0 ? (
                   <div className="space-y-1.5">
-                    {userPerluEvaluasi.slice(0, 5).map((u, i) => (
+                    {userPerluEvaluasi.slice(0, 6).map((u, i) => (
                       <div key={u.id} className="flex justify-between items-center p-2 bg-white dark:bg-slate-900 border border-rose-100 dark:border-rose-900/40 rounded-xl text-xs">
                         <span className="font-bold text-slate-800 dark:text-slate-200 truncate max-w-[120px]" title={u.nama_lengkap}>
                           {i + 1}. {u.nama_lengkap}
@@ -576,7 +589,7 @@ export default async function DeepAnalyticsPage(props: { searchParams: SearchPar
 
       </div>
 
-      {/* SEKSI 3: ESTIMASI LOGISTIK BAHAN (BURN RATE DARI LOG STOK INVENTARIS) */}
+      {/* SEKSI 3: ESTIMASI LOGISTIK BAHAN (DENGAN PAGINASI) */}
       <section className="bg-white dark:bg-slate-900 p-6 md:p-8 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-6">
         <div className="flex flex-col md:flex-row justify-between md:items-center gap-2">
           <div>
@@ -585,10 +598,13 @@ export default async function DeepAnalyticsPage(props: { searchParams: SearchPar
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">Prediksi sisa hari stok sebelum habis berdasarkan laju konsumsi riil pada periode {labelPeriode}.</p>
           </div>
+          <span className="text-xs font-bold text-slate-400">
+            Total {totalBurnRateItems} Bahan Terdaftar
+          </span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {daftarBurnRate.map((b, idx) => {
+          {paginatedBurnRate.map((b, idx) => {
             const isKritis = b.estimasiHariHabis <= 14;
             const isPeringatan = b.estimasiHariHabis > 14 && b.estimasiHariHabis <= 30;
 
@@ -616,6 +632,46 @@ export default async function DeepAnalyticsPage(props: { searchParams: SearchPar
             );
           })}
         </div>
+
+        {/* CONTROLLER PAGINASI BURN RATE */}
+        {totalBurnPages > 1 && (
+          <div className="flex items-center justify-between pt-4 border-t border-slate-100 dark:border-slate-800 text-xs">
+            <span className="font-semibold text-slate-500 dark:text-slate-400">
+              Menampilkan {burnStartIndex + 1} - {Math.min(burnStartIndex + BURN_ITEMS_PER_PAGE, totalBurnRateItems)} dari {totalBurnRateItems} bahan
+            </span>
+            <div className="flex items-center gap-2">
+              {currentBurnPage > 1 ? (
+                <Link
+                  href={`/superadmin/analitik?period=${period}&burnPage=${currentBurnPage - 1}`}
+                  className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 font-bold hover:bg-slate-100 dark:hover:bg-slate-800 transition text-slate-700 dark:text-slate-200"
+                >
+                  &larr; Prev
+                </Link>
+              ) : (
+                <span className="px-3 py-1.5 rounded-xl border border-slate-100 dark:border-slate-800/50 text-slate-300 dark:text-slate-600 font-bold cursor-not-allowed">
+                  &larr; Prev
+                </span>
+              )}
+
+              <span className="font-extrabold text-slate-800 dark:text-slate-100 px-2">
+                {currentBurnPage} / {totalBurnPages}
+              </span>
+
+              {currentBurnPage < totalBurnPages ? (
+                <Link
+                  href={`/superadmin/analitik?period=${period}&burnPage=${currentBurnPage + 1}`}
+                  className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 font-bold hover:bg-slate-100 dark:hover:bg-slate-800 transition text-slate-700 dark:text-slate-200"
+                >
+                  Next &rarr;
+                </Link>
+              ) : (
+                <span className="px-3 py-1.5 rounded-xl border border-slate-100 dark:border-slate-800/50 text-slate-300 dark:text-slate-600 font-bold cursor-not-allowed">
+                  Next &rarr;
+                </span>
+              )}
+            </div>
+          </div>
+        )}
       </section>
 
     </div>

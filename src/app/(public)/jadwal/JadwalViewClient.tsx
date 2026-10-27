@@ -6,13 +6,14 @@ import TombolWA from './TombolWA';
 import Link from 'next/link';
 
 export default function JadwalViewClient({ 
-  groupedJadwal, // Ini sekarang digunakan sebagai raw array schedules, bukan grouped object lagi
+  groupedJadwal, 
   showWA 
 }: { 
   groupedJadwal: any; 
   showWA: boolean;
 }) {
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
+  const [searchQuery, setSearchQuery] = useState('');
   const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedModal, setSelectedModal] = useState<{ dateStr: string, items: any[] } | null>(null);
   const [isMounted, setIsMounted] = useState(false);
@@ -33,17 +34,13 @@ export default function JadwalViewClient({
     return getDayKey(start) !== getDayKey(end);
   };
 
-  // =======================================================================
   // LOGIKA PENGURAIAN (UNROLLING) JADWAL MULTI-HARI
-  // =======================================================================
-  // Karena `groupedJadwal` dari props awalnya dikelompokkan oleh page.tsx berdasarkan start_date saja,
-  // kita perlu memecahnya (flatten) kembali menjadi array mentah untuk diproses ulang.
   const rawSchedules = useMemo(() => {
+    if (!groupedJadwal) return [];
     return Array.isArray(groupedJadwal) ? groupedJadwal : Object.values(groupedJadwal).flat();
   }, [groupedJadwal]);
 
   // Map untuk List Mode & Grid Mode
-  // Jika 1 jadwal membentang dari tgl 1 - 3, maka jadwal itu akan di-push ke kunci tgl 1, 2, dan 3.
   const scheduleMap = useMemo(() => {
     const map: Record<string, any[]> = {};
     
@@ -52,7 +49,7 @@ export default function JadwalViewClient({
       startDate.setHours(0, 0, 0, 0);
       
       const endDate = new Date(item.waktu_selesai_rencana);
-      endDate.setHours(23, 59, 59, 999); // Set ke ujung hari terakhir
+      endDate.setHours(23, 59, 59, 999);
 
       let currentDatePointer = new Date(startDate);
 
@@ -60,7 +57,6 @@ export default function JadwalViewClient({
         const key = getDayKey(currentDatePointer);
         if (!map[key]) map[key] = [];
         
-        // Cek agar tidak ada duplikasi ID yang sama di satu hari yang sama
         if (!map[key].some(existingItem => existingItem.id === item.id)) {
            map[key].push(item);
         }
@@ -69,7 +65,6 @@ export default function JadwalViewClient({
       }
     });
 
-    // Urutkan jadwal di dalam setiap hari berdasarkan waktu mulai
     Object.keys(map).forEach(key => {
       map[key].sort((a, b) => new Date(a.waktu_mulai_rencana).getTime() - new Date(b.waktu_mulai_rencana).getTime());
     });
@@ -77,32 +72,57 @@ export default function JadwalViewClient({
     return map;
   }, [rawSchedules]);
 
-  // Siapkan data untuk List View (dikunci pada format lokal bahasa Indonesia yang bagus)
+  // PERBAIKAN: LOGIKA MENDAPATKAN DAFTAR USER YANG OVERLAP
+  const getOverlappingItems = (item: any, dayItems: any[]) => {
+    const itemStart = new Date(item.waktu_mulai_rencana).getTime();
+    const itemEnd = new Date(item.waktu_selesai_rencana).getTime();
+
+    return (dayItems || []).filter((other) => {
+      if (other.id === item.id) return false;
+      if (other.katalog_alat?.nama_alat !== item.katalog_alat?.nama_alat) return false;
+
+      const otherStart = new Date(other.waktu_mulai_rencana).getTime();
+      const otherEnd = new Date(other.waktu_selesai_rencana).getTime();
+
+      return itemStart < otherEnd && itemEnd > otherStart;
+    });
+  };
+
+  // Siapkan data untuk List View + Search
   const groupedForList = useMemo(() => {
     const mapStr: Record<string, any[]> = {};
+    const query = searchQuery.toLowerCase().trim();
     
-    // Sort keys secara kronologis
     const sortedKeys = Object.keys(scheduleMap).sort((a, b) => new Date(a).getTime() - new Date(b).getTime());
     
     sortedKeys.forEach(isoKey => {
       const dateObj = new Date(isoKey);
-      // Jangan tampilkan hari yang sudah lewat dari HARI INI
       const today = new Date();
       today.setHours(0,0,0,0);
       if(dateObj < today) return;
 
-      const indoDateStr = dateObj.toLocaleDateString('id-ID', { 
-        weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' 
+      const daySchedules = scheduleMap[isoKey];
+
+      const filtered = daySchedules.filter((item: any) => {
+        if (!query) return true;
+        const namaAlat = (item.katalog_alat?.nama_alat || '').toLowerCase();
+        const lokasi = (item.katalog_alat?.lokasi || '').toLowerCase();
+        const namaUser = (item.profiles?.nama_lengkap || '').toLowerCase();
+        return namaAlat.includes(query) || lokasi.includes(query) || namaUser.includes(query);
       });
-      mapStr[indoDateStr] = scheduleMap[isoKey];
+
+      if (filtered.length > 0) {
+        const indoDateStr = dateObj.toLocaleDateString('id-ID', { 
+          weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' 
+        });
+        mapStr[indoDateStr] = filtered;
+      }
     });
     
     return mapStr;
-  }, [scheduleMap]);
+  }, [scheduleMap, searchQuery]);
 
-  // =======================================================================
   // LOGIKA KALENDER GRID
-  // =======================================================================
   const prevMonth = () => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1));
   const nextMonth = () => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1));
   const goToToday = () => setCurrentDate(new Date());
@@ -122,11 +142,12 @@ export default function JadwalViewClient({
            d.getFullYear() === hariIni.getFullYear();
   };
 
-  // =======================================================================
   // KOMPONEN ITEM JADWAL
-  // =======================================================================
-  const RenderJadwalItem = ({ item }: { item: any }) => {
+  const RenderJadwalItem = ({ item, dayContextItems }: { item: any; dayContextItems?: any[] }) => {
     const isMulti = isMultiDay(item.waktu_mulai_rencana, item.waktu_selesai_rencana);
+    const bisaBersama = item.katalog_alat?.bisa_digunakan_bersama;
+    const overlappingItems = dayContextItems ? getOverlappingItems(item, dayContextItems) : [];
+    const isOverlap = overlappingItems.length > 0;
     
     const tglMulai = new Date(item.waktu_mulai_rencana).toLocaleDateString('id-ID', { day: '2-digit', month: 'short' });
     const tglSelesai = new Date(item.waktu_selesai_rencana).toLocaleDateString('id-ID', { day: '2-digit', month: 'short' });
@@ -155,11 +176,24 @@ export default function JadwalViewClient({
           
           {/* Detail Alat & Pengguna */}
           <div>
-            {isMulti && (
-              <span className="text-[9px] font-black uppercase text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-900/30 px-1.5 py-0.5 rounded inline-block mb-1.5 border border-purple-100 dark:border-purple-800/50">
-                ⚡ Pengujian Berkelanjutan
-              </span>
-            )}
+            <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
+              {isMulti && (
+                <span className="text-[9px] font-black uppercase text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-900/30 px-1.5 py-0.5 rounded border border-purple-100 dark:border-purple-800/50">
+                  ⚡ Pengujian Berkelanjutan
+                </span>
+              )}
+              {bisaBersama && (
+                <span className="text-[9px] font-black uppercase text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/50 px-1.5 py-0.5 rounded border border-teal-200 dark:border-teal-800/50">
+                  🤝 Penggunaan Bersama
+                </span>
+              )}
+              {isOverlap && (
+                <span className="text-[9px] font-black uppercase text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 px-1.5 py-0.5 rounded border border-amber-200 dark:border-amber-800/50 animate-pulse">
+                  ⚠️ Jam Bersirisan
+                </span>
+              )}
+            </div>
+
             <h3 className="text-base font-bold text-slate-800 dark:text-slate-100 transition-colors leading-tight">{item.katalog_alat?.nama_alat}</h3>
             <p className="text-sm text-slate-500 dark:text-slate-400 mb-1 transition-colors mt-0.5">📍 {item.katalog_alat?.lokasi}</p>
             <div className="flex items-center gap-2 mt-2 flex-wrap">
@@ -168,6 +202,31 @@ export default function JadwalViewClient({
               </span>
               {showWA && <TombolWA noHp={item.profiles?.no_hp} nama={item.profiles?.nama_lengkap} />}
             </div>
+
+            {/* PERBAIKAN: PEMBERITAHUAN DENGAN KLIK PROFIL PENEMU OVERLAP VIA WA */}
+            {isOverlap && (
+              <div className="text-[11px] text-amber-700 dark:text-amber-300 font-medium mt-2 bg-amber-50/80 dark:bg-amber-950/40 p-2.5 rounded-xl border border-amber-200/80 dark:border-amber-900/50 leading-relaxed">
+                💡 Digunakan bersamaan dengan{' '}
+                {overlappingItems.map((overItem: any, idx: number) => {
+                  const namaUser = overItem.profiles?.nama_lengkap || 'Periset';
+                  return (
+                    <span key={overItem.id || idx}>
+                      {idx > 0 && ', '}
+                      {showWA && overItem.profiles?.no_hp ? (
+                        <TombolWA 
+                          noHp={overItem.profiles.no_hp} 
+                          nama={namaUser} 
+                          customLabel={namaUser}
+                        />
+                      ) : (
+                        <strong className="font-extrabold">{namaUser}</strong>
+                      )}
+                    </span>
+                  )}
+                )}
+                .
+              </div>
+            )}
           </div>
         </div>
 
@@ -207,54 +266,78 @@ export default function JadwalViewClient({
           </Link>
         </div>
 
-        {/* Toggle Tampilan */}
-        <div className="flex gap-2 mb-6 bg-slate-200/50 dark:bg-slate-800/50 p-1 rounded-xl w-max">
-          <button 
-            onClick={() => setViewMode('list')}
-            className={`px-4 py-2 rounded-lg text-sm font-bold transition-all flex items-center gap-2 ${viewMode === 'list' ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'}`}
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 10h16M4 14h16M4 18h16"></path></svg>
-            List
-          </button>
-          <button 
-            onClick={() => setViewMode('grid')}
-            className={`px-4 py-2 rounded-lg text-sm font-bold transition-all flex items-center gap-2 ${viewMode === 'grid' ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'}`}
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
-            Kalender
-          </button>
+        {/* Search Bar & Toggle Tampilan */}
+        <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 mb-6">
+          <div className="relative flex-1 max-w-md">
+            <span className="absolute inset-y-0 left-0 flex items-center pl-3.5 pointer-events-none text-slate-400">
+              🔍
+            </span>
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Cari nama alat, lokasi, atau periset..."
+              className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors shadow-sm"
+            />
+            {searchQuery && (
+              <button
+                onClick={() => setSearchQuery('')}
+                className="absolute inset-y-0 right-0 flex items-center pr-3 text-xs font-bold text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+              >
+                ✕
+              </button>
+            )}
+          </div>
+
+          <div className="flex gap-2 bg-slate-200/50 dark:bg-slate-800/50 p-1 rounded-xl shrink-0 self-start sm:self-auto">
+            <button 
+              onClick={() => setViewMode('list')}
+              className={`px-4 py-2 rounded-lg text-sm font-bold transition-all flex items-center gap-2 ${viewMode === 'list' ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'}`}
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 10h16M4 14h16M4 18h16"></path></svg>
+              List
+            </button>
+            <button 
+              onClick={() => setViewMode('grid')}
+              className={`px-4 py-2 rounded-lg text-sm font-bold transition-all flex items-center gap-2 ${viewMode === 'grid' ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'}`}
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+              Kalender
+            </button>
+          </div>
         </div>
 
-        {/* ================================================================= */}
-        {/* MODE LIST (Tampilan Klasik) */}
-        {/* ================================================================= */}
+        {/* MODE LIST */}
         {viewMode === 'list' && (
           Object.keys(groupedForList).length > 0 ? (
             <div className="space-y-8 animate-in fade-in duration-300">
-              {Object.keys(groupedForList).map((tanggal) => (
-                <div key={tanggal} className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm transition-colors duration-300">
-                  <div className="bg-slate-100/50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 px-6 py-4 transition-colors">
-                    <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100 transition-colors">{tanggal}</h2>
+              {Object.keys(groupedForList).map((tanggal) => {
+                const dayItems = groupedForList[tanggal];
+                return (
+                  <div key={tanggal} className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm transition-colors duration-300">
+                    <div className="bg-slate-100/50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 px-6 py-4 transition-colors">
+                      <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100 transition-colors">{tanggal}</h2>
+                    </div>
+                    <div className="divide-y divide-slate-100 dark:divide-slate-800 transition-colors">
+                      {dayItems.map((item: any) => (
+                        <RenderJadwalItem key={item.id} item={item} dayContextItems={dayItems} />
+                      ))}
+                    </div>
                   </div>
-                  <div className="divide-y divide-slate-100 dark:divide-slate-800 transition-colors">
-                    {groupedForList[tanggal].map((item: any) => (
-                      <RenderJadwalItem key={item.id} item={item} />
-                    ))}
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           ) : (
             <div className="text-center py-24 bg-white dark:bg-slate-900 rounded-3xl border border-dashed border-slate-300 dark:border-slate-800 transition-colors duration-300">
               <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100 mb-1 transition-colors">Belum Ada Jadwal</h3>
-              <p className="text-slate-500 dark:text-slate-400 transition-colors">Tidak ada jadwal penggunaan instrumen untuk hari ini dan seterusnya.</p>
+              <p className="text-slate-500 dark:text-slate-400 transition-colors">
+                {searchQuery ? `Tidak ada jadwal instrumen yang cocok dengan kata kunci "${searchQuery}".` : 'Tidak ada jadwal penggunaan instrumen untuk hari ini dan seterusnya.'}
+              </p>
             </div>
           )
         )}
 
-        {/* ================================================================= */}
-        {/* MODE GRID (Gaya Google Calendar) */}
-        {/* ================================================================= */}
+        {/* MODE GRID */}
         {viewMode === 'grid' && (
           <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden animate-in fade-in duration-300">
             
@@ -278,7 +361,7 @@ export default function JadwalViewClient({
               </div>
             </div>
 
-            {/* Nama Hari (Senin - Minggu) */}
+            {/* Nama Hari */}
             <div className="grid grid-cols-7 border-b border-slate-200 dark:border-slate-800 bg-slate-100/50 dark:bg-slate-800/30 text-center text-xs font-bold text-slate-500 dark:text-slate-400 py-3 uppercase tracking-wider">
               {['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'].map(hari => (
                 <div key={hari}>{hari}</div>
@@ -291,7 +374,18 @@ export default function JadwalViewClient({
                 if (!day) return <div key={`empty-${idx}`} className="bg-slate-50 dark:bg-slate-900/50 min-h-[100px] md:min-h-[140px]" />;
                 
                 const dayKey = getDayKey(day);
-                const daySchedules = scheduleMap[dayKey] || [];
+                let daySchedules = scheduleMap[dayKey] || [];
+
+                if (searchQuery) {
+                  const query = searchQuery.toLowerCase().trim();
+                  daySchedules = daySchedules.filter((sch: any) => {
+                    const namaAlat = (sch.katalog_alat?.nama_alat || '').toLowerCase();
+                    const lokasi = (sch.katalog_alat?.lokasi || '').toLowerCase();
+                    const namaUser = (sch.profiles?.nama_lengkap || '').toLowerCase();
+                    return namaAlat.includes(query) || lokasi.includes(query) || namaUser.includes(query);
+                  });
+                }
+
                 const cekToday = cekIsToday(day);
 
                 return (
@@ -313,9 +407,19 @@ export default function JadwalViewClient({
                     <div className="w-full flex flex-col gap-1 overflow-hidden h-full">
                       {daySchedules.slice(0, 3).map((sch: any) => {
                          const isMulti = isMultiDay(sch.waktu_mulai_rencana, sch.waktu_selesai_rencana);
+                         const isOverlap = getOverlappingItems(sch, daySchedules).length > 0;
+
                          return (
-                           <div key={sch.id} className={`w-full text-left truncate px-1.5 py-1 text-[9px] md:text-[10px] font-bold rounded transition-colors ${isMulti ? 'bg-purple-100/70 dark:bg-purple-900/40 text-purple-800 dark:text-purple-300 group-hover:bg-purple-200 dark:group-hover:bg-purple-900/60 border border-purple-200/50 dark:border-purple-800/30' : 'bg-blue-100/70 dark:bg-blue-900/40 text-blue-800 dark:text-blue-300 group-hover:bg-blue-200 dark:group-hover:bg-blue-900/60'}`}>
-                             {isMulti ? (
+                           <div key={sch.id} className={`w-full text-left truncate px-1.5 py-1 text-[9px] md:text-[10px] font-bold rounded transition-colors ${
+                             isOverlap
+                               ? 'bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 border border-amber-300/50'
+                               : isMulti 
+                                 ? 'bg-purple-100/70 dark:bg-purple-900/40 text-purple-800 dark:text-purple-300 border border-purple-200/50 dark:border-purple-800/30' 
+                                 : 'bg-blue-100/70 dark:bg-blue-900/40 text-blue-800 dark:text-blue-300'
+                           }`}>
+                             {isOverlap ? (
+                               <span className="font-black mr-1 text-amber-600">⚠️</span>
+                             ) : isMulti ? (
                                <span className="hidden md:inline font-black mr-1 text-purple-600 dark:text-purple-400">⚡ MULTI</span>
                              ) : (
                                <span className="hidden md:inline font-black mr-1">{formatJam(sch.waktu_mulai_rencana)}</span>
@@ -339,9 +443,7 @@ export default function JadwalViewClient({
 
       </div>
 
-      {/* ================================================================= */}
       {/* MODAL POPUP JADWAL DETAIL */}
-      {/* ================================================================= */}
       {selectedModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 animate-in fade-in zoom-in duration-200">
           <div className="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-3xl overflow-hidden flex flex-col max-h-[85vh]">
@@ -358,7 +460,7 @@ export default function JadwalViewClient({
             
             <div className="overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
               {selectedModal.items.map((item: any) => (
-                <RenderJadwalItem key={item.id} item={item} />
+                <RenderJadwalItem key={item.id} item={item} dayContextItems={selectedModal.items} />
               ))}
             </div>
 

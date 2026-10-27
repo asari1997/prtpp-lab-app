@@ -2,9 +2,12 @@
 import type { NextConfig } from "next";
 import withPWAInit from "@ducanh2912/next-pwa";
 
+// Deklarasikan variabel isDev terlebih dahulu
+const isDev = process.env.NODE_ENV === "development";
+
 const withPWA = withPWAInit({
   dest: "public",
-  disable: false,
+  disable: isDev,
   register: true,
   skipWaiting: true,
   customWorkerSrc: "worker",

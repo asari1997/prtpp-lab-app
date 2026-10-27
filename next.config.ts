@@ -14,6 +14,9 @@ const withPWA = withPWAInit({
 });
 
 const nextConfig: NextConfig = {
+  // Tambahkan baris ini untuk memberitahu Next.js 16 bahwa kustom Webpack/PWA sengaja digunakan
+  turbopack: {},
+
   typescript: {
     ignoreBuildErrors: true,
   },

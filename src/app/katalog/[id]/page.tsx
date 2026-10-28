@@ -13,7 +13,7 @@ export default async function AlatDetailPage({ params }: { params: Promise<{ id:
   const { data: alat } = await supabase.from('katalog_alat').select('*').eq('id', id).single();
   if (!alat) notFound();
 
-  // 2. Cek Sesi menggunakan getUser() untuk keamanan maksimal
+  // 2. Cek Sesi
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   const isLoggedIn = !!user && !authError;
   let isInternal = false;
@@ -23,21 +23,21 @@ export default async function AlatDetailPage({ params }: { params: Promise<{ id:
     isInternal = profile?.tipe_user === 'Internal';
   }
 
-  // 3. Ambil Data Reservasi Real
+  // 3. Ambil Data Reservasi Real (PENYESUAIAN: Tambah join profiles & tujuan_riset)
   const { data: reservasi } = await supabase
     .from('jadwal_reservasi')
-    .select('id, waktu_mulai_rencana, waktu_selesai_rencana, status_reservasi')
+    .select(`
+      id, 
+      waktu_mulai_rencana, 
+      waktu_selesai_rencana, 
+      status_reservasi, 
+      tujuan_riset,
+      profiles!user_id ( nama_lengkap, instansi )
+    `)
     .eq('alat_id', id)
     .in('status_reservasi', ['Menunggu Persetujuan', 'Disetujui', 'Sedang Berjalan']);
 
-  // =====================================================================
-  // 4. LOGIKA BARU: Unrolling Tanggal Multi-Hari (Waktu Spesifik)
-  // Menghitung jam secara proporsional untuk hari pertama, tengah, akhir
-  // =====================================================================
-  const bookedDatesSet = new Set<string>();
-  const unrolledReservations: any[] = [];
-
-  // Fungsi helper: Memastikan tanggal yang diambil adalah tanggal WIB, bukan UTC
+  // Helper WIB
   const getWIBDateString = (isoString: string) => {
     const d = new Date(isoString);
     const wibTime = new Date(d.toLocaleString('en-US', { timeZone: 'Asia/Jakarta' }));
@@ -47,60 +47,51 @@ export default async function AlatDetailPage({ params }: { params: Promise<{ id:
     return `${yyyy}-${mm}-${dd}`;
   };
 
+  const bookedDatesSet = new Set<string>();
+  const unrolledReservations: any[] = [];
+
   if (reservasi) {
     reservasi.forEach(r => {
-      if (!r.waktu_mulai_rencana) return; // Wajib ada tanggal mulai
+      if (!r.waktu_mulai_rencana) return;
 
-      // Ekstrak YYYY-MM-DD langsung dari string ke zona WIB
       const startStr = getWIBDateString(r.waktu_mulai_rencana);
       const endStr = r.waktu_selesai_rencana ? getWIBDateString(r.waktu_selesai_rencana) : startStr;
 
-      // Parse ke UTC Midnight murni HANYA untuk kebutuhan patokan looping (While)
       const startDate = new Date(`${startStr}T00:00:00Z`);
       const endDate = new Date(`${endStr}T00:00:00Z`);
 
-      // Keamanan: Jika salah input (selesai < mulai), samakan saja
       if (endDate < startDate) endDate.setTime(startDate.getTime());
 
       let currentDate = new Date(startDate);
       
-      // Looping dari hari mulai sampai hari selesai
       while (currentDate <= endDate) {
         const dateString = currentDate.toISOString().split('T')[0]; 
-        
-        // Tambahkan ke daftar tanggal yang diblokir (disable DatePicker)
         bookedDatesSet.add(dateString);
         
         let newWaktuMulai = r.waktu_mulai_rencana;
         let newWaktuSelesai = r.waktu_selesai_rencana;
 
-        // Jika reservasi melewati lebih dari 1 hari
         if (startStr !== endStr) {
           if (dateString === startStr) {
-            // HARI PERTAMA: Waktu asli s/d 23:59 WIB
             newWaktuMulai = r.waktu_mulai_rencana;
             newWaktuSelesai = `${dateString}T23:59:59+07:00`;
           } else if (dateString === endStr) {
-            // HARI TERAKHIR: 00:00 WIB s/d Waktu asli
             newWaktuMulai = `${dateString}T00:00:00+07:00`;
             newWaktuSelesai = r.waktu_selesai_rencana;
           } else {
-            // HARI TENGAH: Full Booked (00:00 s/d 23:59 WIB)
             newWaktuMulai = `${dateString}T00:00:00+07:00`;
             newWaktuSelesai = `${dateString}T23:59:59+07:00`;
           }
         }
 
-        // Duplikasi objek reservasi untuk CHIP kalender di setiap harinya
         unrolledReservations.push({
           ...r,
           waktu_mulai_rencana: newWaktuMulai,
           waktu_selesai_rencana: newWaktuSelesai,
-          waktu_mulai_asli: r.waktu_mulai_rencana,     // Backup data murni
-          waktu_selesai_asli: r.waktu_selesai_rencana  // Backup data murni
+          waktu_mulai_asli: r.waktu_mulai_rencana,
+          waktu_selesai_asli: r.waktu_selesai_rencana
         });
 
-        // Maju 1 hari
         currentDate.setUTCDate(currentDate.getUTCDate() + 1);
       }
     });
@@ -111,7 +102,6 @@ export default async function AlatDetailPage({ params }: { params: Promise<{ id:
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-8 md:py-10 pb-24 transition-colors duration-300">
-      {/* Breadcrumb */}
       <nav className="flex text-[11px] uppercase tracking-widest text-slate-400 dark:text-slate-500 font-bold mb-6 transition-colors">
         <Link href="/" className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors">Katalog</Link>
         <span className="mx-2">/</span>
@@ -120,7 +110,7 @@ export default async function AlatDetailPage({ params }: { params: Promise<{ id:
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         
-        {/* KOLOM KIRI: Detail Informasi */}
+        {/* KOLOM KIRI */}
         <div className="lg:col-span-7 space-y-8">
           <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm transition-colors duration-300">
             <div className="aspect-video bg-slate-50 dark:bg-slate-950 relative flex items-center justify-center border-b border-slate-100 dark:border-slate-800/60 transition-colors">
@@ -169,14 +159,11 @@ export default async function AlatDetailPage({ params }: { params: Promise<{ id:
           </div>
         </div>
 
-        {/* KOLOM KANAN: Jadwal & Reservasi */}
+        {/* KOLOM KANAN */}
         <div className="lg:col-span-5 sticky top-24">
           <div className="bg-white dark:bg-slate-900 rounded-3xl border-2 border-blue-600/20 dark:border-blue-500/20 p-6 md:p-8 shadow-xl dark:shadow-none space-y-6 transition-colors duration-300">
             
-            {/* CEK LOGIKA TANPA BOOKING */}
             {alat.is_tanpa_booking ? (
-              
-              // TAMPILAN UNTUK ALAT BEBAS BOOKING
               <div className="text-center space-y-4 py-4">
                 <div className="w-16 h-16 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-500 rounded-full flex items-center justify-center mx-auto mb-2">
                   <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
@@ -185,17 +172,9 @@ export default async function AlatDetailPage({ params }: { params: Promise<{ id:
                 <p className="text-sm text-slate-500 dark:text-slate-400">
                   Alat ini tidak memerlukan reservasi jadwal. Anda bisa langsung menambahkannya ke Dasbor untuk digunakan saat ini juga.
                 </p>
-                
-                {/* 
-                  Di sini Anda bisa memanggil Client Component yang berisi tombol 
-                  untuk mengeksekusi action `buatReservasiInstan` di atas.
-                */}
                 <InstantReserveButton alatId={alat.id} isLoggedIn={isLoggedIn} />
               </div>
-
             ) : (
-
-              // TAMPILAN KALENDER NORMAL UNTUK ALAT BIASA
               <>
                 <div>
                   <h2 className="text-xl font-black text-slate-800 dark:text-slate-100 transition-colors">Cek Ketersediaan</h2>

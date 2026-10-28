@@ -9,6 +9,7 @@ import DatabaseExportPanel from './DatabaseExportPanel';
 import UserAccessControls from './UserAccessControls';
 import TombolAturKuota from './TombolAturKuota';
 import UserDetailModal from '../admin/users/UserDetailModal';
+import TopUpPoinModal from './TopUpPoinModal'; // 👈 Import Komponen Top Up Baru
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Pusat Kendali Superadmin - PRTPP' };
@@ -28,10 +29,12 @@ export default async function SuperadminPage(props: {
   const searchParams = await props.searchParams;
   const activeTab = searchParams?.tab || 'analitik';
   const q = searchParams?.q?.toLowerCase() || '';
+  const filterTipe = searchParams?.tipe || 'all'; // 👈 Search param filter tipe user
+  const filterStatus = searchParams?.status || 'all'; // 👈 Search param filter status akun
   const currentPage = Number(searchParams?.page) || 1;
   const ITEMS_PER_PAGE = 10;
 
-  // 2. Fetch Data Lengkap Secara Paralel
+  // 2. Fetch Data Lengkap
   const [
     { data: setting },
     { data: pengumuman },
@@ -40,7 +43,7 @@ export default async function SuperadminPage(props: {
     { data: allKuota },
     { data: allMasterData },
     { data: allAlat },
-    { data: allBebasLab } // <- Pengajuan Bebas Lab
+    { data: allBebasLab }
   ] = await Promise.all([
     supabase.from('pengaturan_sistem').select('wajib_acc_admin').eq('id', 1).single(),
     supabase.from('pengumuman_global').select('*').eq('id', 1).single(),
@@ -59,7 +62,6 @@ export default async function SuperadminPage(props: {
   const alatList = allAlat ?? [];
   const kuotaMap = new Map((allKuota || []).map(k => [k.nama_kelris, k]));
 
-  // Mapping Nama Host untuk Tampilan Profil
   const hostMap: Record<string, string> = {};
   usersList.forEach(u => {
     if (u.id) hostMap[u.id] = u.nama_lengkap;
@@ -71,10 +73,11 @@ export default async function SuperadminPage(props: {
   }));
 
   // =========================================================================
-  // LOGIKA ADVANCED ANALYTICS & STATISTIK PERISET EKSTERNAL
+  // LOGIKA ADVANCED ANALYTICS (KHUSUS PERISET STATUS AKTIF)
   // =========================================================================
-  const totalInternal = usersList.filter(u => u.tipe_user?.toLowerCase().includes('internal')).length;
-  const totalExternal = usersList.filter(u => u.tipe_user?.toLowerCase().includes('eksternal') || u.tipe_user?.toLowerCase().includes('mahasiswa')).length;
+  const activeUsers = usersList.filter(u => u.status_akun === 'Aktif');
+  const totalInternalAktif = activeUsers.filter(u => u.tipe_user?.toLowerCase().includes('internal')).length;
+  const totalEksternalAktif = activeUsers.filter(u => u.tipe_user?.toLowerCase().includes('eksternal') || u.tipe_user?.toLowerCase().includes('mahasiswa')).length;
   const pendingUsers = usersList.filter(u => u.status_akun?.includes('Menunggu')).length;
 
   const parseToMs = (timeStr?: string | null) => {
@@ -104,11 +107,11 @@ export default async function SuperadminPage(props: {
   const validReservasi = reservasiList.filter(r => !['Batal', 'Ditolak'].includes(r.status_reservasi));
   const completionRate = validReservasi.length > 0 ? Math.round((totalSelesai / validReservasi.length) * 100) : 0;
 
-  // Analytics Periset Eksternal
+  // Analytics Periset Eksternal Aktif
   const eksternalJenjangMap: Record<string, number> = {};
   const eksternalInstansiMap: Record<string, number> = {};
 
-  usersList.forEach(u => {
+  activeUsers.forEach(u => {
     const isEksternal = u.tipe_user?.toLowerCase().includes('eksternal') || u.tipe_user?.toLowerCase().includes('mahasiswa');
     if (isEksternal) {
       const jenjang = u.jenjang_eksternal || 'Lainnya';
@@ -176,7 +179,7 @@ export default async function SuperadminPage(props: {
     return (b[1].internal + b[1].eksternalTotal) - (a[1].internal + a[1].eksternalTotal);
   });
 
-  // Top Instrumen
+  // Top Instrumen & Tren Bulanan
   const toolUsageCount = reservasiList.reduce((acc, curr) => {
     if (curr.status_reservasi === 'Ditolak' || curr.status_reservasi === 'Batal') return acc;
     const alatName = curr.katalog_alat?.nama_alat || 'Alat Telah Dihapus';
@@ -187,7 +190,6 @@ export default async function SuperadminPage(props: {
   const topTools = Object.entries(toolUsageCount).sort((a, b) => b[1] - a[1]).slice(0, 5);
   const maxToolUsage = Math.max(...topTools.map(t => t[1]), 1);
 
-  // Tren Bulanan
   const currentYear = new Date().getFullYear();
   const monthlyTrend = new Array(12).fill(0);
   const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Ags', 'Sep', 'Okt', 'Nov', 'Des'];
@@ -201,12 +203,29 @@ export default async function SuperadminPage(props: {
   });
   const maxMonthly = Math.max(...monthlyTrend, 1);
 
-  // Filter Direktori Pengguna
-  const filteredUsers = enrichedUsersList.filter(u => 
-    u.nama_lengkap?.toLowerCase().includes(q) || 
-    u.email?.toLowerCase().includes(q) ||
-    u.instansi?.toLowerCase().includes(q)
-  );
+  // =========================================================================
+  // FILTERING DIREKTORI PENGGUNA TERSTRUKTUR (TAB USERS)
+  // =========================================================================
+  const filteredUsers = enrichedUsersList.filter(u => {
+    const matchSearch = 
+      u.nama_lengkap?.toLowerCase().includes(q) || 
+      u.email?.toLowerCase().includes(q) ||
+      u.instansi?.toLowerCase().includes(q);
+
+    const matchTipe = 
+      filterTipe === 'all' ? true :
+      filterTipe === 'internal' ? u.tipe_user?.toLowerCase().includes('internal') :
+      filterTipe === 'eksternal' ? (u.tipe_user?.toLowerCase().includes('eksternal') || u.tipe_user?.toLowerCase().includes('mahasiswa')) : true;
+
+    const matchStatus = 
+      filterStatus === 'all' ? true :
+      filterStatus === 'aktif' ? u.status_akun === 'Aktif' :
+      filterStatus === 'pending' ? u.status_akun?.includes('Menunggu') :
+      filterStatus === 'ditolak' ? u.status_akun === 'Ditolak' :
+      filterStatus === 'nonaktif' ? u.status_akun === 'Nonaktif' : true;
+
+    return matchSearch && matchTipe && matchStatus;
+  });
 
   const totalUsersCount = filteredUsers.length;
   const totalPages = Math.ceil(totalUsersCount / ITEMS_PER_PAGE) || 1;
@@ -218,6 +237,8 @@ export default async function SuperadminPage(props: {
     const params = new URLSearchParams();
     params.set('tab', 'users');
     if (q) params.set('q', q);
+    if (filterTipe !== 'all') params.set('tipe', filterTipe);
+    if (filterStatus !== 'all') params.set('status', filterStatus);
     params.set('page', pageNumber.toString());
     return `/superadmin?${params.toString()}`;
   };
@@ -225,7 +246,7 @@ export default async function SuperadminPage(props: {
   return (
     <div className="max-w-7xl mx-auto px-4 py-8 space-y-8 pb-20 transition-colors duration-300">
       
-      {/* HEADER UTAMA HASIL REFACTORING UI/UX */}
+      {/* HEADER UTAMA */}
       <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-5 border-b border-slate-200 dark:border-slate-800 pb-6">
         <div>
           <span className="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400 border border-rose-200 dark:border-rose-900/50 mb-2 inline-block">
@@ -239,9 +260,7 @@ export default async function SuperadminPage(props: {
           </p>
         </div>
         
-        {/* ACTION BUTTONS (DESAIN MOBILE/PC RESPONSIVE) */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full lg:w-auto">
-          
           <Link 
             href="/dashboard" 
             className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center gap-2 shadow-sm"
@@ -292,12 +311,11 @@ export default async function SuperadminPage(props: {
       </div>
 
       {/* ========================================================================= */}
-      {/* TAB 1: ANALITIK UTISILASI LAB & ANALISIS PERISET EKSTERNAL */}
+      {/* TAB 1: ANALITIK UTILISASI LAB & PERISET EKSTERNAL AKTIF */}
       {/* ========================================================================= */}
       {activeTab === 'analitik' && (
         <div className="space-y-8 animate-in fade-in duration-200">
           
-          {/* BANNER SHORTCUT KE HALAMAN ANALITIK DETAIL */}
           <div className="bg-gradient-to-r from-blue-600 to-indigo-600 dark:from-blue-900 dark:to-indigo-950 p-6 rounded-3xl text-white shadow-md flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
             <div>
               <span className="text-[10px] font-black uppercase tracking-wider bg-white/20 px-2.5 py-1 rounded-md mb-2 inline-block">
@@ -316,14 +334,14 @@ export default async function SuperadminPage(props: {
             </Link>
           </div>
 
-          {/* TOP METRICS / KPI CARDS */}
+          {/* TOP METRICS / KPI CARDS (HANYA MENGHITUNG USER AKTIF) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm">
-              <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Pengguna Terdaftar</p>
-              <p className="text-3xl font-black text-slate-800 dark:text-slate-100">{usersList.length}</p>
+              <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Pengguna Aktif Terdaftar</p>
+              <p className="text-3xl font-black text-slate-800 dark:text-slate-100">{activeUsers.length}</p>
               <div className="flex items-center gap-2 mt-2 text-[10px] font-bold">
-                <span className="text-emerald-600">Internal: {totalInternal}</span> • 
-                <span className="text-blue-600">Eksternal: {totalExternal}</span>
+                <span className="text-emerald-600">Internal: {totalInternalAktif}</span>
+                <span className="text-blue-600">Eksternal: {totalEksternalAktif}</span>
               </div>
             </div>
 
@@ -346,10 +364,7 @@ export default async function SuperadminPage(props: {
             </div>
           </div>
 
-          {/* DUA KOLOM ANALISIS UTAMA */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            
-            {/* Top Instrumen */}
             <div className="bg-slate-900 p-6 rounded-3xl border border-slate-800 shadow-sm text-white relative overflow-hidden">
               <h2 className="text-xs font-extrabold text-blue-400 mb-5 uppercase tracking-wider flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-blue-500"></span> 5 Instrumen Terpopuler
@@ -369,7 +384,6 @@ export default async function SuperadminPage(props: {
               </div>
             </div>
 
-            {/* Tren Bulanan */}
             <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between">
               <div>
                 <h2 className="text-xs font-extrabold text-slate-800 dark:text-slate-200 mb-1 uppercase tracking-wider flex items-center gap-2">
@@ -392,33 +406,30 @@ export default async function SuperadminPage(props: {
                 ))}
               </div>
             </div>
-
           </div>
 
-          {/* SEKSI KHUSUS ANALISIS PERISET EKSTERNAL */}
+          {/* SEKSI PERISET EKSTERNAL AKTIF */}
           <section className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-6">
             <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-4">
               <div>
                 <h2 className="text-sm font-extrabold text-slate-800 dark:text-slate-100 uppercase tracking-wider flex items-center gap-2">
-                  <span>🎓</span> Demografi & Analisis Periset Eksternal
+                  <span>🎓</span> Demografi & Analisis Periset Eksternal (Aktif)
                 </h2>
-                <p className="text-xs text-slate-500 mt-0.5">Statistik persebaran instansi dan jenjang civitas dari luar BRIN.</p>
+                <p className="text-xs text-slate-500 mt-0.5">Statistik persebaran instansi dan jenjang civitas aktif dari luar BRIN.</p>
               </div>
               <span className="text-xs font-bold bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 px-3 py-1 rounded-full border border-blue-200 dark:border-blue-800">
-                Total {totalExternal} Civitas
+                Total {totalEksternalAktif} Civitas Aktif
               </span>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              
-              {/* Distribution Jenjang */}
               <div className="bg-slate-50 dark:bg-slate-800/40 p-5 rounded-2xl border border-slate-100 dark:border-slate-800">
                 <h3 className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-3">
                   Sebaran Jenjang Pendidikan
                 </h3>
                 <div className="space-y-2.5">
                   {Object.entries(eksternalJenjangMap).map(([jenjang, count]) => {
-                    const percent = Math.round((count / (totalExternal || 1)) * 100);
+                    const percent = Math.round((count / (totalEksternalAktif || 1)) * 100);
                     return (
                       <div key={jenjang}>
                         <div className="flex justify-between text-xs font-bold mb-1">
@@ -434,7 +445,6 @@ export default async function SuperadminPage(props: {
                 </div>
               </div>
 
-              {/* Top Instansi */}
               <div className="bg-slate-50 dark:bg-slate-800/40 p-5 rounded-2xl border border-slate-100 dark:border-slate-800">
                 <h3 className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-3">
                   Asal Universitas / Instansi Terbanyak
@@ -450,7 +460,6 @@ export default async function SuperadminPage(props: {
                   ))}
                 </div>
               </div>
-
             </div>
           </section>
 
@@ -543,30 +552,58 @@ export default async function SuperadminPage(props: {
       )}
 
       {/* ========================================================================= */}
-      {/* TAB 3: MANAJEMEN DIREKTORI PENGGUNA & HAK AKSES */}
+      {/* TAB 3: MANAJEMEN DIREKTORI PENGGUNA & FILTERING */}
       {/* ========================================================================= */}
       {activeTab === 'users' && (
         <section className="space-y-4 animate-in fade-in duration-200">
           <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
             <div>
               <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100">Direktori Pengguna & Hak Akses</h2>
-              <p className="text-xs text-slate-400">Kelola status verifikasi akun, ubah role (Admin/User), dan kontrol akun terdaftar.</p>
+              <p className="text-xs text-slate-400">Kelola status verifikasi akun, ubah role (Admin/User), dan top up poin disiplin periset.</p>
             </div>
             
-            <form method="GET" action="/superadmin" className="flex items-center gap-2 w-full md:w-auto">
+            {/* FORM FILTERING DIREKTORI */}
+            <form method="GET" action="/superadmin" className="flex flex-wrap items-center gap-2 w-full md:w-auto">
               <input type="hidden" name="tab" value="users" />
-              <div className="relative flex-1 md:w-64">
+              
+              {/* Filter Tipe User */}
+              <select
+                name="tipe"
+                defaultValue={filterTipe}
+                className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="all">Semua Tipe Civitas</option>
+                <option value="internal">Internal BRIN</option>
+                <option value="eksternal">Eksternal / Mahasiswa</option>
+              </select>
+
+              {/* Filter Status Akun */}
+              <select
+                name="status"
+                defaultValue={filterStatus}
+                className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="all">Semua Status Akun</option>
+                <option value="aktif">Status: Aktif</option>
+                <option value="pending">Status: Menunggu ACC</option>
+                <option value="nonaktif">Status: Nonaktif</option>
+                <option value="ditolak">Status: Ditolak</option>
+              </select>
+
+              {/* Input Pencarian Nama/Email */}
+              <div className="relative flex-1 md:w-56">
                 <input 
                   type="text" 
                   name="q" 
                   defaultValue={q} 
-                  placeholder="Cari nama, email, instansi..." 
+                  placeholder="Cari nama/email..." 
                   className="w-full pl-9 pr-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold outline-none focus:ring-2 focus:ring-blue-500 text-slate-800 dark:text-slate-100"
                 />
                 <svg className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
               </div>
+
               <button type="submit" className="bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer">
-                Cari
+                Filter
               </button>
             </form>
           </div>
@@ -578,6 +615,7 @@ export default async function SuperadminPage(props: {
                   <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-500 uppercase tracking-wider">
                     <th className="p-4 w-1/3">Profil Periset</th>
                     <th className="p-4">Kontak & Instansi</th>
+                    <th className="p-4">Poin Disiplin</th>
                     <th className="p-4">Kontrol Hak Akses</th>
                     <th className="p-4 text-center">Detail</th>
                   </tr>
@@ -603,6 +641,15 @@ export default async function SuperadminPage(props: {
                       <td className="p-4">
                         <p className="text-xs font-semibold text-slate-700 dark:text-slate-300 truncate">{usr.instansi || '-'}</p>
                         <p className="text-[11px] text-slate-400 truncate">{usr.email}</p>
+                      </td>
+
+                      {/* KOLOM TOP UP POIN DISIPLIN */}
+                      <td className="p-4">
+                        <TopUpPoinModal 
+                          userId={usr.id} 
+                          namaUser={usr.nama_lengkap} 
+                          poinSaatIni={usr.poin_disiplin} 
+                        />
                       </td>
 
                       <td className="p-4">

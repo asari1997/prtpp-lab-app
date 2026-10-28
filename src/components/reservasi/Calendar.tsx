@@ -7,20 +7,22 @@ interface CalendarProps {
   alatId: string;
   statusAlat: string;
   isLoggedIn: boolean;
+  bookedDates?: string[];
   allReservations: any[];
 }
 
 export default function Calendar({ alatId, statusAlat, isLoggedIn, allReservations = [] }: CalendarProps) {
   const today = new Date();
   
-  // Mengubah month dan year menjadi state agar bisa dinavigasi
   const [viewDate, setViewDate] = useState(new Date(today.getFullYear(), today.getMonth(), 1));
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
+  
+  // State untuk mengontrol Modal Pop-up Detail Reservasi
+  const [selectedReservation, setSelectedReservation] = useState<any | null>(null);
   
   const currentMonth = viewDate.getMonth();
   const currentYear = viewDate.getFullYear();
   
-  // Perhitungan kalender berdasarkan viewDate
   const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
   const firstDayOfMonth = new Date(currentYear, currentMonth, 1).getDay();
   
@@ -28,10 +30,8 @@ export default function Calendar({ alatId, statusAlat, isLoggedIn, allReservatio
   const blanks = Array.from({ length: firstDayOfMonth }, (_, i) => i);
   const monthNames = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
 
-  // Navigasi Bulan
   const changeMonth = (offset: number) => {
     const newDate = new Date(currentYear, currentMonth + offset, 1);
-    // Opsional: Batasi agar tidak bisa navigasi ke bulan yang sudah lewat dari bulan sekarang
     if (newDate < new Date(today.getFullYear(), today.getMonth(), 1)) return;
     setViewDate(newDate);
   };
@@ -50,12 +50,12 @@ export default function Calendar({ alatId, statusAlat, isLoggedIn, allReservatio
 
   return (
     <div className="space-y-6 transition-colors duration-300">
-      {/* Header Kalender dengan Navigasi Panah */}
+      {/* Header Kalender */}
       <div className="flex justify-between items-center px-1">
         <div className="flex items-center gap-3">
           <button 
             onClick={() => changeMonth(-1)}
-            className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors disabled:opacity-20"
+            className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors disabled:opacity-20 cursor-pointer"
             disabled={currentMonth === today.getMonth() && currentYear === today.getFullYear()}
             title="Bulan Sebelumnya"
           >
@@ -68,7 +68,7 @@ export default function Calendar({ alatId, statusAlat, isLoggedIn, allReservatio
 
           <button 
             onClick={() => changeMonth(1)}
-            className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors"
+            className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors cursor-pointer"
             title="Bulan Berikutnya"
           >
             <svg className="w-5 h-5 text-slate-600 dark:text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M9 5l7 7-7 7"></path></svg>
@@ -96,7 +96,7 @@ export default function Calendar({ alatId, statusAlat, isLoggedIn, allReservatio
           const hasBookings = allReservations.some((r: any) => new Date(r.waktu_mulai_rencana).toDateString() === dateStr);
           const isSelected = selectedDate?.toDateString() === dateStr;
           
-          let buttonClasses = "aspect-square flex flex-col items-center justify-center text-xs font-bold rounded-xl transition-all duration-300 relative ";
+          let buttonClasses = "aspect-square flex flex-col items-center justify-center text-xs font-bold rounded-xl transition-all duration-300 relative cursor-pointer ";
 
           if (isSelected) {
             buttonClasses += "bg-blue-600 dark:bg-blue-500 text-white shadow-lg scale-110 z-10";
@@ -126,14 +126,14 @@ export default function Calendar({ alatId, statusAlat, isLoggedIn, allReservatio
         })}
       </div>
 
-      {/* Detail Jadwal Harian */}
+      {/* Ringkasan Jadwal Harian Ringkas (Kembali ke versi compact) */}
       {selectedDate && (
         <div className="bg-slate-50 dark:bg-slate-900/50 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 animate-in fade-in slide-in-from-top-2 transition-colors duration-300">
           <div className="flex justify-between items-center mb-3">
             <h4 className="text-[10px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest transition-colors">
               Jadwal: {selectedDate.toLocaleDateString('id-ID', { day: 'numeric', month: 'long' })}
             </h4>
-            <button onClick={() => setSelectedDate(null)} className="text-[10px] font-bold text-blue-600 dark:text-blue-400 hover:underline transition-colors">Tutup</button>
+            <button onClick={() => setSelectedDate(null)} className="text-[10px] font-bold text-blue-600 dark:text-blue-400 hover:underline transition-colors cursor-pointer">Tutup</button>
           </div>
           
           {dailySchedules.length > 0 ? (
@@ -141,15 +141,29 @@ export default function Calendar({ alatId, statusAlat, isLoggedIn, allReservatio
               {dailySchedules.map((res: any) => {
                 const start = new Date(res.waktu_mulai_rencana).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
                 const end = new Date(res.waktu_selesai_rencana).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+
                 return (
-                  <div key={res.id} className="flex justify-between items-center bg-white dark:bg-slate-800 px-3 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 shadow-sm transition-colors duration-300">
-                    <span className="text-xs font-bold text-slate-700 dark:text-slate-300 transition-colors">{start} - {end}</span>
+                  <button
+                    key={res.id}
+                    onClick={() => setSelectedReservation(res)}
+                    className="w-full flex justify-between items-center bg-white dark:bg-slate-800 px-3 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 shadow-xs hover:border-blue-400 dark:hover:border-blue-500 transition-all cursor-pointer group text-left"
+                    title="Klik untuk melihat detail pengujian"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-bold text-slate-700 dark:text-slate-300 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+                        {start} - {end}
+                      </span>
+                      <span className="text-[10px] text-blue-500 opacity-0 group-hover:opacity-100 transition-opacity">🔍</span>
+                    </div>
+
                     <span className={`text-[9px] font-black px-2 py-1 rounded-md uppercase tracking-wider transition-colors ${
-                      res.status_reservasi === 'Disetujui' ? 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400' : 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400'
+                      res.status_reservasi === 'Disetujui' || res.status_reservasi === 'Sedang Berjalan'
+                        ? 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400' 
+                        : 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400'
                     }`}>
                       {res.status_reservasi}
                     </span>
-                  </div>
+                  </button>
                 );
               })}
             </div>
@@ -171,6 +185,76 @@ export default function Calendar({ alatId, statusAlat, isLoggedIn, allReservatio
               Masuk untuk memesan
             </Link>
           )}
+        </div>
+      )}
+
+      {/* MODAL POPUP DETAIL RESERVASI */}
+      {selectedReservation && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-md overflow-hidden p-6 space-y-4">
+            
+            {/* Header Modal */}
+            <div className="flex justify-between items-start border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div>
+                <span className="text-[10px] font-black uppercase text-blue-600 dark:text-blue-400 tracking-wider">
+                  Detail Pengujian Alat
+                </span>
+                <h3 className="text-base font-extrabold text-slate-800 dark:text-slate-100 mt-0.5">
+                  {new Date(selectedReservation.waktu_mulai_rencana).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} - {new Date(selectedReservation.waktu_selesai_rencana).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} WIB
+                </h3>
+              </div>
+              <button 
+                onClick={() => setSelectedReservation(null)}
+                className="text-slate-400 hover:text-rose-500 bg-slate-100 dark:bg-slate-800 p-1.5 rounded-xl transition-colors cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Isi Detail */}
+            <div className="space-y-3 text-xs">
+              <div>
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Pemohon / Periset</p>
+                <p className="font-extrabold text-slate-800 dark:text-slate-200 mt-0.5">
+                  {selectedReservation.profiles?.nama_lengkap || 'Periset'}
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {selectedReservation.profiles?.instansi || 'PRTPP BRIN'}
+                </p>
+              </div>
+
+              <div>
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Status Reservasi</p>
+                <span className={`inline-block mt-1 px-2.5 py-0.5 rounded-md text-[10px] font-black uppercase ${
+                  selectedReservation.status_reservasi === 'Disetujui' || selectedReservation.status_reservasi === 'Sedang Berjalan'
+                    ? 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400' 
+                    : 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400'
+                }`}>
+                  {selectedReservation.status_reservasi}
+                </span>
+              </div>
+
+              <div className="bg-slate-50 dark:bg-slate-800/60 p-3 rounded-2xl border border-slate-100 dark:border-slate-800">
+                <p className="text-[10px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1">
+                  Tujuan Riset / Pengujian:
+                </p>
+                <p className="text-slate-700 dark:text-slate-300 leading-relaxed font-medium">
+                  "{selectedReservation.tujuan_riset || 'Tidak ada keterangan khusus.'}"
+                </p>
+              </div>
+            </div>
+
+            {/* Tombol Tutup */}
+            <div className="pt-2">
+              <button
+                onClick={() => setSelectedReservation(null)}
+                className="w-full bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white font-bold py-2.5 rounded-xl transition-colors text-xs cursor-pointer"
+              >
+                Tutup Jendela
+              </button>
+            </div>
+
+          </div>
         </div>
       )}
     </div>

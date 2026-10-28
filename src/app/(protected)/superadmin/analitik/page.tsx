@@ -40,7 +40,8 @@ export default async function DeepAnalyticsPage(props: { searchParams: SearchPar
       alat_id, persetujuan_host, persetujuan_admin
     `),
     supabase.from('katalog_alat').select('id, nama_alat, kategori, lokasi, status_operasional'),
-    supabase.from('profiles').select('*'),
+    // PERBAIKAN: Hanya mengambil periset dengan status_akun 'Aktif'
+    supabase.from('profiles').select('*').eq('status_akun', 'Aktif'),
     supabase.from('log_stok_inventaris').select(`
       id, created_at, perubahan, inventaris_id,
       katalog_inventaris!inner(id, nama_barang, satuan, stok, kategori_kepemilikan)
@@ -152,7 +153,7 @@ export default async function DeepAnalyticsPage(props: { searchParams: SearchPar
       const startMs = parseToMs(r.waktu_mulai_rencana);
       if (startMs && startMs >= startDateMs) {
         const d = new Date(startMs);
-        const dayIdx = (d.getDay() + 6) % 7; // Convert: 0(Sun)->6(Minggu), 1(Mon)->0(Senin)
+        const dayIdx = (d.getDay() + 6) % 7;
         const jam = d.getHours();
 
         if (dayIdx >= 0 && dayIdx < 7) {
@@ -172,7 +173,7 @@ export default async function DeepAnalyticsPage(props: { searchParams: SearchPar
   const maxHeatmapCell = Math.max(...heatmap.flat(), 1);
 
   // =========================================================================
-  // 4. PEMROSESAN PERISET & KEDISIPLINAN
+  // 4. PEMROSESAN PERISET & KEDISIPLINAN (KHUSUS USER AKTIF)
   // =========================================================================
   const userBatalMap: Record<string, number> = {};
   reservasi.forEach(r => {
@@ -181,23 +182,26 @@ export default async function DeepAnalyticsPage(props: { searchParams: SearchPar
     }
   });
 
-  const processedUsers = users.map(u => {
-    let poin = 100;
-    if (u.poin_disiplin !== null && u.poin_disiplin !== undefined && !isNaN(Number(u.poin_disiplin))) {
-      poin = Number(u.poin_disiplin);
-    } else {
-      const totalBatal = userBatalMap[u.id] || 0;
-      poin = Math.max(100 - (totalBatal * 10), 0);
-    }
+  // Filter ekstra: memastikan pengguna berstatus 'Aktif'
+  const processedUsers = users
+    .filter(u => u.status_akun === 'Aktif' || u.status_akun === undefined || u.status_akun === null)
+    .map(u => {
+      let poin = 100;
+      if (u.poin_disiplin !== null && u.poin_disiplin !== undefined && !isNaN(Number(u.poin_disiplin))) {
+        poin = Number(u.poin_disiplin);
+      } else {
+        const totalBatal = userBatalMap[u.id] || 0;
+        poin = Math.max(100 - (totalBatal * 10), 0);
+      }
 
-    return {
-      id: u.id,
-      nama_lengkap: u.nama_lengkap || u.email || 'Periset Tanpa Nama',
-      instansi: u.instansi || u.asal_kelris || 'PRTPP BRIN',
-      tipe_user: u.tipe_user || 'Periset',
-      poin_disiplin: poin
-    };
-  });
+      return {
+        id: u.id,
+        nama_lengkap: u.nama_lengkap || u.email || 'Periset Tanpa Nama',
+        instansi: u.instansi || u.asal_kelris || 'PRTPP BRIN',
+        tipe_user: u.tipe_user || 'Periset',
+        poin_disiplin: poin
+      };
+    });
 
   const sortedDisiplinUsers = [...processedUsers].sort((a, b) => b.poin_disiplin - a.poin_disiplin);
   const topDisiplin = sortedDisiplinUsers.slice(0, 6);
@@ -319,7 +323,7 @@ export default async function DeepAnalyticsPage(props: { searchParams: SearchPar
           <p className="text-3xl font-black text-blue-800 dark:text-blue-200">
             {rataRataPoinDisiplin} <span className="text-sm font-bold">/ 100</span>
           </p>
-          <p className="text-[11px] text-blue-700 dark:text-blue-400 mt-1">Indeks kepatuhan SOP periset</p>
+          <p className="text-[11px] text-blue-700 dark:text-blue-400 mt-1">Indeks kepatuhan SOP periset aktif</p>
         </div>
 
         <div className="bg-amber-50 dark:bg-amber-950/20 p-5 rounded-3xl border border-amber-100 dark:border-amber-900/40 shadow-sm">
@@ -424,7 +428,7 @@ export default async function DeepAnalyticsPage(props: { searchParams: SearchPar
 
       </section>
 
-      {/* SEKSI 2: HEATMAP JAM SIBUK (DENGAN SABTU & MINGGU) & KEPATUHAN LENGKAP */}
+      {/* SEKSI 2: HEATMAP JAM SIBUK & KEPATUHAN LENGKAP */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         
         {/* HEATMAP JAM & HARI */}
@@ -483,14 +487,14 @@ export default async function DeepAnalyticsPage(props: { searchParams: SearchPar
           </div>
         </section>
 
-        {/* INDEKS KEPATUHAN & FITUR SEBELAHAN */}
+        {/* INDEKS KEPATUHAN PERISET AKTIF */}
         <section className="lg:col-span-6 bg-white dark:bg-slate-900 p-6 md:p-8 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between space-y-6">
           <div className="space-y-6">
             <div>
               <h2 className="text-base font-extrabold text-slate-800 dark:text-slate-100 uppercase tracking-wider flex items-center gap-2 mb-1">
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Budaya & Kedisiplinan Periset
               </h2>
-              <p className="text-xs text-slate-400">Monitoring periset teladan dan indikator evaluasi kritis.</p>
+              <p className="text-xs text-slate-400">Monitoring periset teladan dan indikator evaluasi kritis periset aktif.</p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -535,7 +539,7 @@ export default async function DeepAnalyticsPage(props: { searchParams: SearchPar
                 ) : (
                   <div className="h-full flex items-center justify-center p-3 text-center">
                     <p className="text-[11px] text-emerald-600 dark:text-emerald-400 italic font-medium">
-                      ✓ Seluruh periset memiliki skor baik (&ge; 70).
+                      ✓ Seluruh periset aktif memiliki skor baik (&ge; 70).
                     </p>
                   </div>
                 )}
@@ -547,14 +551,14 @@ export default async function DeepAnalyticsPage(props: { searchParams: SearchPar
           <details className="group cursor-pointer pt-3 border-t border-slate-100 dark:border-slate-800">
             <summary className="w-full bg-slate-900 hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 text-white p-3.5 rounded-2xl text-xs font-bold transition flex items-center justify-between list-none shadow-sm">
               <span className="flex items-center gap-2">
-                <span>🛡️</span> Lihat Detail Kepatuhan Seluruh Periset ({processedUsers.length})
+                <span>🛡️</span> Lihat Detail Kepatuhan Seluruh Periset Aktif ({processedUsers.length})
               </span>
               <span className="group-open:rotate-180 transition-transform">&darr;</span>
             </summary>
             
             <div className="mt-4 p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3">
               <div className="flex justify-between items-center pb-2 border-b border-slate-200 dark:border-slate-800">
-                <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100">Matriks Skor Kedisiplinan Seluruh Periset</span>
+                <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100">Matriks Skor Kedisiplinan Periset Aktif</span>
                 <span className="text-[10px] text-slate-400 font-bold">Standard Skor: 100 Poin</span>
               </div>
 

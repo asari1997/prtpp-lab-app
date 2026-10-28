@@ -610,7 +610,7 @@ export async function updatePersetujuanAdmin(
   return { success: true };
 }
 
-export async function buatReservasiInstan(alatId: string) {
+export async function buatReservasiInstan(alatId: string, durasiJam: number = 1) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
 
@@ -623,7 +623,8 @@ export async function buatReservasiInstan(alatId: string) {
     .single();
 
   const sekarang = new Date();
-  const satuJamKedepan = new Date(sekarang.getTime() + 60 * 60 * 1000);
+  // Ketersediaan durasi dihitung sesuai input pengguna (durasiJam * 60 menit * 60 detik * 1000 ms)
+  const waktuSelesai = new Date(sekarang.getTime() + durasiJam * 60 * 60 * 1000);
 
   const formatWIB = (d: Date) => {
     const wibDate = new Date(d.toLocaleString('en-US', { timeZone: 'Asia/Jakarta' }));
@@ -641,11 +642,12 @@ export async function buatReservasiInstan(alatId: string) {
     alat_id: alatId,
     host_id: profile?.host_id || null,
     waktu_mulai_rencana: formatWIB(sekarang),
-    waktu_selesai_rencana: formatWIB(satuJamKedepan),
+    waktu_selesai_rencana: formatWIB(waktuSelesai),
     status_reservasi: 'Disetujui',
     persetujuan_host: 'Disetujui',
     persetujuan_admin: 'Disetujui',
-    updated_at: new Date().toISOString() // Tercatat untuk grace period
+    tujuan_riset: `Penggunaan Instan Tanpa Booking (${durasiJam} Jam)`,
+    updated_at: new Date().toISOString()
   }]);
 
   if (error) return { success: false, message: error.message };

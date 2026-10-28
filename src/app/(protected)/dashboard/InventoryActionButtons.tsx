@@ -88,7 +88,7 @@ export default function InventoryActionButtons({ id, peran, detail }: Props) {
             {/* RINGKASAN INFORMASI PENGAJUAN */}
             <div className="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-2xl border border-slate-100 dark:border-slate-800 space-y-3 text-xs">
               <div>
-                <p className="text-[10px] font-extrabold uppercase text-slate-400">Pemohon (Mahasiswa/Bimbingan)</p>
+                <p className="text-[10px] font-extrabold uppercase text-slate-400">Pemohon</p>
                 <p className="font-bold text-slate-800 dark:text-slate-100 text-sm">{detail?.namaPemohon || 'Tidak Diketahui'}</p>
                 {detail?.instansiPemohon && (
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">{detail.instansiPemohon}</p>

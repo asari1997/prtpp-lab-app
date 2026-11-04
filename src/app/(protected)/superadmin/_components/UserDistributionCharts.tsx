@@ -75,7 +75,7 @@ export default function UserDistributionCharts({
 
         <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-between items-center text-xs text-slate-500 dark:text-slate-400">
           <span>Total Terdaftar: <strong className="text-slate-800 dark:text-slate-200">{totalUsers} User</strong></span>
-          <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">Terintegrasi Otorisasi User</span>
+          <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">Otorisasi User Terintegrasi</span>
         </div>
       </div>
 

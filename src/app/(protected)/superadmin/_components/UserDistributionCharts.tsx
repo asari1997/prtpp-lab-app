@@ -115,7 +115,7 @@ export default function UserDistributionCharts({
 
         <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-between items-center text-xs text-slate-500 dark:text-slate-400">
           <span>Tipe Akses Utama</span>
-          <span className="text-[11px] font-semibold text-purple-600 dark:text-purple-400">Superadmin • Admin • Periset</span>
+          <span className="text-[11px] font-semibold text-purple-600 dark:text-purple-400">Periset • Admin • Superadmin</span>
         </div>
       </div>
 

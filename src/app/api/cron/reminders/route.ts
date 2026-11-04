@@ -36,7 +36,7 @@ function parseToWibTimestamp(dateStr: string): number {
 
 export async function GET(req: Request) {
   const authHeader = req.headers.get('authorization');
-  const expectedSecret = process.env.CRON_SECRET || 'prtpp_cron_key_98231';
+  const expectedSecret = process.env.CRON_SECRET;
 
   const { searchParams } = new URL(req.url);
   const queryKey = searchParams.get('key');

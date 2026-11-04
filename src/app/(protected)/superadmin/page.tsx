@@ -9,7 +9,14 @@ import DatabaseExportPanel from './DatabaseExportPanel';
 import UserAccessControls from './UserAccessControls';
 import TombolAturKuota from './TombolAturKuota';
 import UserDetailModal from '../admin/users/UserDetailModal';
-import TopUpPoinModal from './TopUpPoinModal'; // 👈 Import Komponen Top Up Baru
+import TopUpPoinModal from './TopUpPoinModal';
+
+// IMPORT KOMPONEN ANALITIK BARU
+import UserDistributionCharts from './_components/UserDistributionCharts';
+import TrenReservasiChart from './_components/TrenReservasiChart';
+import DemografiAlatCharts from './_components/DemografiAlatCharts';
+import { StatusAkunStat, RoleUserStat, StatusAlatStat, JenjangStat, MonthlyTrendStat, TopToolStat } from './_components/types';
+import KelrisInteractiveSection from './_components/KelrisInteractiveSection';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Pusat Kendali Superadmin - PRTPP' };
@@ -29,8 +36,8 @@ export default async function SuperadminPage(props: {
   const searchParams = await props.searchParams;
   const activeTab = searchParams?.tab || 'analitik';
   const q = searchParams?.q?.toLowerCase() || '';
-  const filterTipe = searchParams?.tipe || 'all'; // 👈 Search param filter tipe user
-  const filterStatus = searchParams?.status || 'all'; // 👈 Search param filter status akun
+  const filterTipe = searchParams?.tipe || 'all';
+  const filterStatus = searchParams?.status || 'all';
   const currentPage = Number(searchParams?.page) || 1;
   const ITEMS_PER_PAGE = 10;
 
@@ -73,13 +80,66 @@ export default async function SuperadminPage(props: {
   }));
 
   // =========================================================================
-  // LOGIKA ADVANCED ANALYTICS (KHUSUS PERISET STATUS AKTIF)
+  // AGREGASI DATA CHART RECHARTS
   // =========================================================================
   const activeUsers = usersList.filter(u => u.status_akun === 'Aktif');
   const totalInternalAktif = activeUsers.filter(u => u.tipe_user?.toLowerCase().includes('internal')).length;
   const totalEksternalAktif = activeUsers.filter(u => u.tipe_user?.toLowerCase().includes('eksternal') || u.tipe_user?.toLowerCase().includes('mahasiswa')).length;
   const pendingUsers = usersList.filter(u => u.status_akun?.includes('Menunggu')).length;
 
+  // 1. Chart Status Akun
+  const statusAkunCount: Record<string, number> = {
+    'Aktif': 0,
+    'Menunggu ACC': 0,
+    'Ditolak': 0,
+    'Nonaktif': 0
+  };
+  usersList.forEach(u => {
+    const st = u.status_akun?.includes('Menunggu') ? 'Menunggu ACC' : u.status_akun || 'Aktif';
+    statusAkunCount[st] = (statusAkunCount[st] || 0) + 1;
+  });
+
+  const statusChartData: StatusAkunStat[] = [
+    { name: 'Aktif', value: statusAkunCount['Aktif'] || 0, color: '#10b981' },
+    { name: 'Menunggu ACC', value: statusAkunCount['Menunggu ACC'] || 0, color: '#f59e0b' },
+    { name: 'Nonaktif', value: statusAkunCount['Nonaktif'] || 0, color: '#64748b' },
+    { name: 'Ditolak', value: statusAkunCount['Ditolak'] || 0, color: '#ef4444' }
+  ];
+
+  // 2. Chart Role User
+  const roleCount: Record<string, number> = {};
+  usersList.forEach(u => {
+    const r = u.role || 'user';
+    roleCount[r] = (roleCount[r] || 0) + 1;
+  });
+  const roleChartData: RoleUserStat[] = Object.entries(roleCount).map(([role, jumlah]) => ({
+    role: role === 'superadmin' ? 'Superadmin' : role === 'admin' ? 'Admin' : 'Periset',
+    jumlah
+  }));
+
+  // 3. Chart Kesiapan Alat
+  const statusAlatCount: Record<string, number> = { 'Tersedia': 0, 'Perbaikan': 0, 'Rusak': 0 };
+  alatList.forEach(a => {
+    const st = a.status_operasional || 'Tersedia';
+    statusAlatCount[st] = (statusAlatCount[st] || 0) + 1;
+  });
+  const statusAlatChartData: StatusAlatStat[] = [
+    { name: 'Tersedia', value: statusAlatCount['Tersedia'], color: '#10b981' },
+    { name: 'Perbaikan', value: statusAlatCount['Perbaikan'], color: '#f59e0b' },
+    { name: 'Rusak', value: statusAlatCount['Rusak'], color: '#ef4444' }
+  ];
+
+  // 4. Demografi Jenjang Eksternal
+  const jenjangMap: Record<string, number> = {};
+  activeUsers.forEach(u => {
+    if (u.tipe_user?.toLowerCase().includes('eksternal') || u.tipe_user?.toLowerCase().includes('mahasiswa')) {
+      const j = u.jenjang_eksternal || 'Lainnya';
+      jenjangMap[j] = (jenjangMap[j] || 0) + 1;
+    }
+  });
+  const jenjangChartData: JenjangStat[] = Object.entries(jenjangMap).map(([jenjang, jumlah]) => ({ jenjang, jumlah }));
+
+  // 5. Jam Operasional 30 Hari
   const parseToMs = (timeStr?: string | null) => {
     if (!timeStr) return null;
     const d = new Date(timeStr);
@@ -88,7 +148,6 @@ export default async function SuperadminPage(props: {
 
   const nowMs = Date.now();
   const tigaPuluhHariLaluMs = nowMs - (30 * 24 * 60 * 60 * 1000);
-
   let totalDurasiJam = 0;
   let totalSelesai = 0;
 
@@ -107,25 +166,36 @@ export default async function SuperadminPage(props: {
   const validReservasi = reservasiList.filter(r => !['Batal', 'Ditolak'].includes(r.status_reservasi));
   const completionRate = validReservasi.length > 0 ? Math.round((totalSelesai / validReservasi.length) * 100) : 0;
 
-  // Analytics Periset Eksternal Aktif
-  const eksternalJenjangMap: Record<string, number> = {};
-  const eksternalInstansiMap: Record<string, number> = {};
+  // 6. Tren Bulanan & Top Tools
+  const currentYear = new Date().getFullYear();
+  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Ags', 'Sep', 'Okt', 'Nov', 'Des'];
+  const monthlyTrendArray = new Array(12).fill(0);
 
-  activeUsers.forEach(u => {
-    const isEksternal = u.tipe_user?.toLowerCase().includes('eksternal') || u.tipe_user?.toLowerCase().includes('mahasiswa');
-    if (isEksternal) {
-      const jenjang = u.jenjang_eksternal || 'Lainnya';
-      eksternalJenjangMap[jenjang] = (eksternalJenjangMap[jenjang] || 0) + 1;
+  const toolUsageCount: Record<string, number> = {};
 
-      if (u.instansi) {
-        eksternalInstansiMap[u.instansi] = (eksternalInstansiMap[u.instansi] || 0) + 1;
+  reservasiList.forEach(req => {
+    if (!['Ditolak', 'Batal'].includes(req.status_reservasi)) {
+      const alatName = req.katalog_alat?.nama_alat || 'Alat Lain';
+      toolUsageCount[alatName] = (toolUsageCount[alatName] || 0) + 1;
+
+      if (req.waktu_mulai_rencana) {
+        const date = new Date(req.waktu_mulai_rencana);
+        if (date.getFullYear() === currentYear) monthlyTrendArray[date.getMonth()] += 1;
       }
     }
   });
 
-  const sortedInstansiEksternal = Object.entries(eksternalInstansiMap).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const monthlyTrendChartData: MonthlyTrendStat[] = monthNames.map((bulan, idx) => ({
+    bulan,
+    jumlah: monthlyTrendArray[idx]
+  }));
 
-  // Distribusi Kelris & Mentee
+  const topToolsChartData: TopToolStat[] = Object.entries(toolUsageCount)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5)
+    .map(([nama, jumlah]) => ({ nama, jumlah }));
+
+  // Distribusi Kelris
   type MenteeDetail = { id: string; nama: string; jenjang: string; instansi: string };
   type HostDetail = { id: string; nama: string; mentees: MenteeDetail[] };
   type KelrisStats = { internal: number; eksternalTotal: number; hosts: Record<string, HostDetail> };
@@ -179,33 +249,7 @@ export default async function SuperadminPage(props: {
     return (b[1].internal + b[1].eksternalTotal) - (a[1].internal + a[1].eksternalTotal);
   });
 
-  // Top Instrumen & Tren Bulanan
-  const toolUsageCount = reservasiList.reduce((acc, curr) => {
-    if (curr.status_reservasi === 'Ditolak' || curr.status_reservasi === 'Batal') return acc;
-    const alatName = curr.katalog_alat?.nama_alat || 'Alat Telah Dihapus';
-    acc[alatName] = (acc[alatName] || 0) + 1;
-    return acc;
-  }, {} as Record<string, number>);
-  
-  const topTools = Object.entries(toolUsageCount).sort((a, b) => b[1] - a[1]).slice(0, 5);
-  const maxToolUsage = Math.max(...topTools.map(t => t[1]), 1);
-
-  const currentYear = new Date().getFullYear();
-  const monthlyTrend = new Array(12).fill(0);
-  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Ags', 'Sep', 'Okt', 'Nov', 'Des'];
-
-  reservasiList.forEach(req => {
-    if (['Ditolak', 'Batal'].includes(req.status_reservasi)) return;
-    if (req.waktu_mulai_rencana) {
-      const date = new Date(req.waktu_mulai_rencana);
-      if (date.getFullYear() === currentYear) monthlyTrend[date.getMonth()] += 1;
-    }
-  });
-  const maxMonthly = Math.max(...monthlyTrend, 1);
-
-  // =========================================================================
-  // FILTERING DIREKTORI PENGGUNA TERSTRUKTUR (TAB USERS)
-  // =========================================================================
+  // Filtering Tabel Users
   const filteredUsers = enrichedUsersList.filter(u => {
     const matchSearch = 
       u.nama_lengkap?.toLowerCase().includes(q) || 
@@ -232,7 +276,8 @@ export default async function SuperadminPage(props: {
   const offset = (currentPage - 1) * ITEMS_PER_PAGE;
   const paginatedUsers = filteredUsers.slice(offset, offset + ITEMS_PER_PAGE);
 
-  const getTabUrl = (tab: string) => `/superadmin?tab=${tab}`;
+  const getTabUrl = (tab: string) => `/superadmin?tab=${tab}#admin-tabs`;
+
   const createPageUrl = (pageNumber: number) => {
     const params = new URLSearchParams();
     params.set('tab', 'users');
@@ -240,7 +285,7 @@ export default async function SuperadminPage(props: {
     if (filterTipe !== 'all') params.set('tipe', filterTipe);
     if (filterStatus !== 'all') params.set('status', filterStatus);
     params.set('page', pageNumber.toString());
-    return `/superadmin?${params.toString()}`;
+    return `/superadmin?${params.toString()}#admin-tabs`;
   };
 
   return (
@@ -263,7 +308,7 @@ export default async function SuperadminPage(props: {
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full lg:w-auto">
           <Link 
             href="/dashboard" 
-            className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center gap-2 shadow-sm"
+            className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-center gap-2 shadow-sm"
           >
             <span>🔬</span> Ke Dasbor Periset &rarr;
           </Link>
@@ -277,10 +322,13 @@ export default async function SuperadminPage(props: {
         </div>
       </div>
 
+      {/* ANCHOR UNTUK SCROLL MOBILE */}
+      <div id="admin-tabs" className="scroll-mt-6"></div>
+
       {/* NAVIGASI TAB MENU */}
       <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 overflow-x-auto no-scrollbar pb-1">
         {[
-          { key: 'analitik', label: '📈 Analitik & Eksternal', count: null },
+          { key: 'analitik', label: '📈 Analitik & Intelijen', count: null },
           { key: 'kelris', label: '👥 Kelris & Kuota Bimbingan', count: sortedDistribusi.length },
           { key: 'users', label: '🛡️ Manajemen Hak Akses', count: pendingUsers > 0 ? `${pendingUsers} Pending` : usersList.length },
           { key: 'settings', label: '⚙️ Konfigurasi Sistem', count: null }
@@ -288,6 +336,7 @@ export default async function SuperadminPage(props: {
           <Link
             key={tab.key}
             href={getTabUrl(tab.key)}
+            scroll={false}
             className={`px-4 py-2.5 text-xs font-extrabold rounded-xl transition flex items-center gap-2 shrink-0 ${
               activeTab === tab.key
                 ? 'bg-blue-600 text-white shadow-md'
@@ -311,7 +360,7 @@ export default async function SuperadminPage(props: {
       </div>
 
       {/* ========================================================================= */}
-      {/* TAB 1: ANALITIK UTILISASI LAB & PERISET EKSTERNAL AKTIF */}
+      {/* TAB 1: ANALITIK & INTELIJEN TERPADU */}
       {/* ========================================================================= */}
       {activeTab === 'analitik' && (
         <div className="space-y-8 animate-in fade-in duration-200">
@@ -334,21 +383,21 @@ export default async function SuperadminPage(props: {
             </Link>
           </div>
 
-          {/* TOP METRICS / KPI CARDS (HANYA MENGHITUNG USER AKTIF) */}
+          {/* TOP METRICS / KPI CARDS */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm">
               <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Pengguna Aktif Terdaftar</p>
               <p className="text-3xl font-black text-slate-800 dark:text-slate-100">{activeUsers.length}</p>
               <div className="flex items-center gap-2 mt-2 text-[10px] font-bold">
-                <span className="text-emerald-600">Internal: {totalInternalAktif}</span>
-                <span className="text-blue-600">Eksternal: {totalEksternalAktif}</span>
+                <span className="text-emerald-600 dark:text-emerald-400">Internal: {totalInternalAktif}</span>
+                <span className="text-blue-600 dark:text-blue-400">Eksternal: {totalEksternalAktif}</span>
               </div>
             </div>
 
             <div className="bg-emerald-50 dark:bg-emerald-950/20 p-5 rounded-3xl border border-emerald-100 dark:border-emerald-900/40 shadow-sm">
-              <p className="text-xs font-bold text-emerald-600 uppercase tracking-wider mb-1">Jam Operasional Alat (30 Hari)</p>
+              <p className="text-xs font-bold text-emerald-600 uppercase tracking-wider mb-1">Jam Operasional (30 Hari)</p>
               <p className="text-3xl font-black text-emerald-800 dark:text-emerald-200">{Math.round(totalDurasiJam)} <span className="text-sm font-bold">Jam</span></p>
-              <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-medium mt-1 inline-block">Akumulasi pengujian lab</span>
+              <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-medium mt-1 inline-block">Akumulasi jam pengujian</span>
             </div>
 
             <div className="bg-blue-50 dark:bg-blue-950/20 p-5 rounded-3xl border border-blue-100 dark:border-blue-900/40 shadow-sm">
@@ -364,191 +413,41 @@ export default async function SuperadminPage(props: {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="bg-slate-900 p-6 rounded-3xl border border-slate-800 shadow-sm text-white relative overflow-hidden">
-              <h2 className="text-xs font-extrabold text-blue-400 mb-5 uppercase tracking-wider flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-blue-500"></span> 5 Instrumen Terpopuler
-              </h2>
-              <div className="space-y-4">
-                {topTools.map(([nama, jumlah], idx) => (
-                  <div key={nama}>
-                    <div className="flex justify-between text-xs mb-1">
-                      <span className="font-bold truncate max-w-[220px]">{idx + 1}. {nama}</span>
-                      <span className="text-blue-400 font-bold">{jumlah} sesi</span>
-                    </div>
-                    <div className="w-full bg-slate-800 rounded-full h-2">
-                      <div className="bg-blue-500 h-2 rounded-full transition-all duration-700" style={{ width: `${(jumlah / maxToolUsage) * 100}%` }}></div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
+          {/* VISUALISASI RECHARTS 1: USER & ROLE */}
+          <UserDistributionCharts
+            statusData={statusChartData}
+            roleData={roleChartData}
+            totalUsers={usersList.length}
+            pendingCount={pendingUsers}
+          />
 
-            <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between">
-              <div>
-                <h2 className="text-xs font-extrabold text-slate-800 dark:text-slate-200 mb-1 uppercase tracking-wider flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-purple-500"></span> Tren Reservasi {currentYear}
-                </h2>
-                <p className="text-xs text-slate-400 mb-4">Frekuensi pengujian alat tiap bulan.</p>
-              </div>
-              <div className="h-44 flex items-end justify-between gap-1.5">
-                {monthlyTrend.map((count, idx) => (
-                  <div key={idx} className="flex flex-col items-center flex-1 h-full justify-end group">
-                    <span className="text-[9px] font-bold text-purple-600 dark:text-purple-400 mb-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                      {count}
-                    </span>
-                    <div 
-                      className="w-full bg-purple-500 dark:bg-purple-600 rounded-t-sm transition-all duration-500 min-h-[4px]" 
-                      style={{ height: `${(count / maxMonthly) * 100}%` }}
-                    ></div>
-                    <span className="text-[9px] text-slate-400 font-bold mt-1.5 uppercase">{monthNames[idx]}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
+          {/* VISUALISASI RECHARTS 2: TREN BULANAN & TOP ALAT */}
+          <TrenReservasiChart
+            trendData={monthlyTrendChartData}
+            topTools={topToolsChartData}
+            currentYear={currentYear}
+          />
 
-          {/* SEKSI PERISET EKSTERNAL AKTIF */}
-          <section className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-6">
-            <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-4">
-              <div>
-                <h2 className="text-sm font-extrabold text-slate-800 dark:text-slate-100 uppercase tracking-wider flex items-center gap-2">
-                  <span>🎓</span> Demografi & Analisis Periset Eksternal (Aktif)
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">Statistik persebaran instansi dan jenjang civitas aktif dari luar BRIN.</p>
-              </div>
-              <span className="text-xs font-bold bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 px-3 py-1 rounded-full border border-blue-200 dark:border-blue-800">
-                Total {totalEksternalAktif} Civitas Aktif
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="bg-slate-50 dark:bg-slate-800/40 p-5 rounded-2xl border border-slate-100 dark:border-slate-800">
-                <h3 className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-3">
-                  Sebaran Jenjang Pendidikan
-                </h3>
-                <div className="space-y-2.5">
-                  {Object.entries(eksternalJenjangMap).map(([jenjang, count]) => {
-                    const percent = Math.round((count / (totalEksternalAktif || 1)) * 100);
-                    return (
-                      <div key={jenjang}>
-                        <div className="flex justify-between text-xs font-bold mb-1">
-                          <span className="text-slate-700 dark:text-slate-300">{jenjang}</span>
-                          <span className="text-blue-600 dark:text-blue-400">{count} orang ({percent}%)</span>
-                        </div>
-                        <div className="w-full bg-slate-200 dark:bg-slate-700 h-2 rounded-full overflow-hidden">
-                          <div className="bg-blue-600 h-full transition-all duration-500" style={{ width: `${percent}%` }}></div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="bg-slate-50 dark:bg-slate-800/40 p-5 rounded-2xl border border-slate-100 dark:border-slate-800">
-                <h3 className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase mb-3">
-                  Asal Universitas / Instansi Terbanyak
-                </h3>
-                <div className="space-y-2">
-                  {sortedInstansiEksternal.map(([instansi, count]) => (
-                    <div key={instansi} className="flex justify-between items-center p-2 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 text-xs">
-                      <span className="font-bold text-slate-800 dark:text-slate-200 truncate max-w-[240px]">{instansi}</span>
-                      <span className="font-black text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 rounded">
-                        {count} Periset
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </section>
+          {/* VISUALISASI RECHARTS 3: DEMOGRAFI & STATUS ALAT */}
+          <DemografiAlatCharts
+            statusAlatData={statusAlatChartData}
+            jenjangData={jenjangChartData}
+            totalAlat={alatList.length}
+            totalEksternal={totalEksternalAktif}
+          />
 
         </div>
       )}
 
       {/* ========================================================================= */}
-      {/* TAB 2: DISTRIBUSI KELRIS & KUOTA BIMBINGAN */}
+      {/* TAB 2: DISTRIBUSI KELRIS & KUOTA BIMBINGAN INTERAKTIF */}
       {/* ========================================================================= */}
       {activeTab === 'kelris' && (
-        <section className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden animate-in fade-in duration-200">
-          <div className="p-6 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center bg-slate-50/50 dark:bg-slate-900">
-            <div>
-              <h2 className="text-sm font-extrabold text-slate-800 dark:text-slate-200 uppercase tracking-wider flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-emerald-500"></span> Distribusi Bimbingan & Kuota per Kelris
-              </h2>
-              <p className="text-xs text-slate-500 mt-1">Atur alokasi batas penerimaan periset eksternal dan monitoring pembimbingan per Peneliti Host.</p>
-            </div>
-          </div>
-          
-          <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-[600px] overflow-y-auto">
-            {sortedDistribusi.map(([kelris, data]) => {
-              const jenjangList = masterDataList.filter(m => m.kategori === 'JENJANG_EKSTERNAL').map(m => m.nilai);
-              const kuotaObj = kuotaMap.get(kelris)?.kuota_jenjang;
-              const totalKuotaEksternal = kuotaObj 
-                ? Object.values(kuotaObj).reduce((sum: number, val: any) => sum + Number(val), 0) 
-                : 0;
-
-              return (
-                <details key={kelris} className="group hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
-                  <summary className="cursor-pointer flex flex-col md:flex-row md:items-center justify-between p-5 list-none outline-none sticky top-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm z-10">
-                    <div className="flex items-center gap-3">
-                      <span className="bg-slate-100 dark:bg-slate-800 p-1.5 rounded-lg text-slate-400 group-open:rotate-90 transition-transform">
-                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M9 5l7 7-7 7"></path></svg>
-                      </span>
-                      <span className="font-extrabold text-sm text-slate-800 dark:text-slate-100">{kelris}</span>
-                    </div>
-                    
-                    <div className="flex items-center gap-3 mt-3 md:mt-0 ml-10 md:ml-0">
-                      <span className="flex items-center gap-1.5 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 font-bold px-3 py-1 rounded-lg text-xs">
-                        Internal {data.internal}
-                      </span>
-                      <span className="flex items-center gap-1.5 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 font-bold px-3 py-1 rounded-lg text-xs">
-                        Eksternal {data.eksternalTotal} {totalKuotaEksternal > 0 ? `/ ${totalKuotaEksternal}` : ''}
-                      </span>
-                      <TombolAturKuota kelris={kelris} kuotaData={kuotaMap.get(kelris)} jenjangList={jenjangList} />
-                    </div>
-                  </summary>
-                  
-                  <div className="px-6 pb-6 pt-2 ml-4 border-l-2 border-slate-100 dark:border-slate-800 space-y-4">
-                    {totalKuotaEksternal > 0 && (
-                      <div className="flex flex-wrap gap-2 mb-3 bg-blue-50 dark:bg-blue-950/30 p-2.5 rounded-xl border border-blue-100 dark:border-blue-900/30">
-                        <span className="text-[10px] font-bold text-blue-600 uppercase mr-2 flex items-center">Batas Kuota:</span>
-                        {Object.entries(kuotaObj || {}).map(([j, batas]) => (
-                          Number(batas) > 0 && (
-                            <span key={j} className="text-xs bg-white dark:bg-slate-900 font-bold text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700">
-                              {j}: <span className="text-blue-600 dark:text-blue-400 ml-1">{Number(batas)}</span>
-                            </span>
-                          )
-                        ))}
-                      </div>
-                    )}
-
-                    {Object.values(data.hosts).map(host => (
-                      <div key={host.id} className="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-4 rounded-2xl">
-                        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2 mb-3">
-                          <p className="font-extrabold text-sm text-slate-800 dark:text-slate-100">👨‍🔬 Host: {host.nama}</p>
-                          <span className="text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 px-2 py-0.5 rounded-full">{host.mentees.length} Mentee</span>
-                        </div>
-                        {host.mentees.length > 0 ? (
-                          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                            {host.mentees.map(m => (
-                              <div key={m.id} className="flex flex-col bg-slate-50 dark:bg-slate-900 p-2.5 rounded-xl border border-slate-100 dark:border-slate-800">
-                                <span className="text-xs font-bold text-slate-700 dark:text-slate-200 truncate">{m.nama}</span>
-                                <span className="text-[10px] text-slate-400 mt-0.5 truncate">{m.instansi} • <strong className="text-blue-500">{m.jenjang}</strong></span>
-                              </div>
-                            ))}
-                          </div>
-                        ) : (
-                          <p className="text-xs text-slate-400 italic">Belum ada periset eksternal bimbingan.</p>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </details>
-              );
-            })}
-          </div>
-        </section>
+        <KelrisInteractiveSection
+          sortedDistribusi={sortedDistribusi}
+          kuotaMapData={Object.fromEntries(kuotaMap)}
+          masterDataList={masterDataList}
+        />
       )}
 
       {/* ========================================================================= */}
@@ -643,7 +542,6 @@ export default async function SuperadminPage(props: {
                         <p className="text-[11px] text-slate-400 truncate">{usr.email}</p>
                       </td>
 
-                      {/* KOLOM TOP UP POIN DISIPLIN */}
                       <td className="p-4">
                         <TopUpPoinModal 
                           userId={usr.id} 
@@ -678,9 +576,9 @@ export default async function SuperadminPage(props: {
                   Menampilkan <strong>{offset + 1}</strong> - <strong>{Math.min(offset + ITEMS_PER_PAGE, totalUsersCount)}</strong> dari <strong>{totalUsersCount}</strong> pengguna
                 </span>
                 <div className="flex gap-2">
-                  <Link href={createPageUrl(Math.max(currentPage - 1, 1))} className="px-3 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold bg-white dark:bg-slate-900">Prev</Link>
+                  <Link href={createPageUrl(Math.max(currentPage - 1, 1))} scroll={false} className="px-3 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold bg-white dark:bg-slate-900">Prev</Link>
                   <span className="px-2 text-xs font-bold self-center text-blue-600 dark:text-blue-400">Hal {currentPage} / {totalPages}</span>
-                  <Link href={createPageUrl(Math.min(currentPage + 1, totalPages))} className="px-3 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold bg-white dark:bg-slate-900">Next</Link>
+                  <Link href={createPageUrl(Math.min(currentPage + 1, totalPages))} scroll={false} className="px-3 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold bg-white dark:bg-slate-900">Next</Link>
                 </div>
               </div>
             )}

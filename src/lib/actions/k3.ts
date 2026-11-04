@@ -10,8 +10,8 @@ export async function submitHasilInduksi(skor: number) {
 
   if (!user) return { success: false, message: 'Sesi tidak valid.' };
 
-  // Batas Minimal Kelulusan (Misal: 70)
-  const BATAS_LULUS = 70;
+  // Batas Minimal Kelulusan (Misal: 80)
+  const BATAS_LULUS = 80;
   const isLulus = skor >= BATAS_LULUS;
 
   // 1. Simpan ke tabel riwayat_induksi

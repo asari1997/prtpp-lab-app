@@ -323,6 +323,7 @@ export async function submitLogbook(formData: FormData, reservasiId: string) {
     }
   });
 
+  // 1. Simpan Data Logbook Penggunaan
   const { error: logError } = await supabase.from('logbook_penggunaan').insert([{
     reservasi_id: reservasiId,
     kondisi_awal,
@@ -333,7 +334,8 @@ export async function submitLogbook(formData: FormData, reservasiId: string) {
 
   if (logError) return { success: false, message: logError.message };
 
-  const { error: resError } = await supabase
+  // 2. Update Status Reservasi & Ambil Flag is_tanpa_booking dari Relasi katalog_alat
+  const { data: reservasi, error: resError } = await supabase
     .from('jadwal_reservasi')
     .update({ 
       status_reservasi: 'Selesai',
@@ -342,18 +344,34 @@ export async function submitLogbook(formData: FormData, reservasiId: string) {
       rating_layanan,
       ulasan_teks
     })
-    .eq('id', reservasiId);
+    .eq('id', reservasiId)
+    .select('katalog_alat(is_tanpa_booking)')
+    .single();
 
   if (resError) return { success: false, message: resError.message };
 
-  if (user) {
-    const { data: profile } = await supabase.from('profiles').select('poin_disiplin').eq('id', user.id).single();
+  // 3. Cek Flag is_tanpa_booking dari Relasi katalog_alat
+  // Supabase mengembalikan relasi katalog_alat sebagai objek atau array objek
+  const isTanpaBooking = Array.isArray(reservasi?.katalog_alat)
+    ? reservasi?.katalog_alat[0]?.is_tanpa_booking === true
+    : (reservasi?.katalog_alat as any)?.is_tanpa_booking === true;
+
+  // 4. Penambahan Poin Disiplin HANYA JIKA BUKAN Tanpa Booking (isTanpaBooking !== true)
+  if (user && !isTanpaBooking) {
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('poin_disiplin')
+      .eq('id', user.id)
+      .single();
     
     if (profile) {
       const poinSekarang = profile.poin_disiplin || 0;
-      const poinBaru = poinSekarang + 2;
+      const poinBaru = Math.min(100, poinSekarang + 2); // Menambah +2 poin (Maksimal 100)
       
-      await supabase.from('profiles').update({ poin_disiplin: poinBaru }).eq('id', user.id);
+      await supabase
+        .from('profiles')
+        .update({ poin_disiplin: poinBaru })
+        .eq('id', user.id);
     }
   }
 

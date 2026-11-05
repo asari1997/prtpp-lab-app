@@ -351,12 +351,11 @@ export async function submitLogbook(formData: FormData, reservasiId: string) {
   if (resError) return { success: false, message: resError.message };
 
   // 3. Cek Flag is_tanpa_booking dari Relasi katalog_alat
-  // Supabase mengembalikan relasi katalog_alat sebagai objek atau array objek
   const isTanpaBooking = Array.isArray(reservasi?.katalog_alat)
     ? reservasi?.katalog_alat[0]?.is_tanpa_booking === true
     : (reservasi?.katalog_alat as any)?.is_tanpa_booking === true;
 
-  // 4. Penambahan Poin Disiplin HANYA JIKA BUKAN Tanpa Booking (isTanpaBooking !== true)
+  // 4. Penambahan Poin Disiplin HANYA JIKA BUKAN Tanpa Booking
   if (user && !isTanpaBooking) {
     const { data: profile } = await supabase
       .from('profiles')
@@ -366,7 +365,9 @@ export async function submitLogbook(formData: FormData, reservasiId: string) {
     
     if (profile) {
       const poinSekarang = profile.poin_disiplin || 0;
-      const poinBaru = Math.min(100, poinSekarang + 2); // Menambah +2 poin (Maksimal 100)
+      
+      // FIX: Cukup tambahkan +2 tanpa memotong nilai jika poin > 100
+      const poinBaru = poinSekarang + 2;
       
       await supabase
         .from('profiles')

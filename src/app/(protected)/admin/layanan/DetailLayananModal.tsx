@@ -24,13 +24,24 @@ export default function DetailLayananModal({ type, item }: DetailLayananModalPro
     });
   };
 
+  const formatTglSaja = (dateStr: string) => {
+    if (!dateStr) return '-';
+    return new Date(dateStr).toLocaleDateString('id-ID', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric'
+    });
+  };
+
   // Parsing JSON Array dari Database dengan Fallback Aman
   const parseJsonArray = (data: any) => {
     if (!data) return [];
     if (Array.isArray(data)) return data;
     try {
-      return JSON.parse(data);
-    } catch (e) {
+      const parsed = JSON.parse(data);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
       return [];
     }
   };
@@ -38,6 +49,14 @@ export default function DetailLayananModal({ type, item }: DetailLayananModalPro
   const daftarLab = parseJsonArray(item.daftar_lab);
   const daftarMahasiswa = parseJsonArray(item.daftar_mahasiswa);
   const daftarPendamping = parseJsonArray(item.daftar_pendamping);
+
+  // Resolusi Nama / ID Host untuk Bebas Lab (mendukung hasil join relasi maupun raw host_id)
+  const hostDisplay =
+    item.host?.nama_lengkap ||
+    item.profiles_host?.nama_lengkap ||
+    item.nama_host ||
+    item.host_id ||
+    'Tidak ada / Sivitas Internal Mandiri';
 
   return (
     <>
@@ -50,18 +69,26 @@ export default function DetailLayananModal({ type, item }: DetailLayananModalPro
 
       {isOpen && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4 animate-in fade-in duration-150">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl max-w-xl w-full overflow-hidden border border-slate-200 dark:border-slate-800 p-6 md:p-8 space-y-5 text-left max-h-[90vh] overflow-y-auto">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl max-w-xl w-full overflow-hidden border border-slate-200 dark:border-slate-800 p-6 md:p-8 space-y-5 text-left max-h-[90vh] overflow-y-auto overscroll-contain">
             
             {/* Modal Header */}
             <div className="flex justify-between items-start border-b border-slate-100 dark:border-slate-800 pb-4">
               <div>
                 <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300">
-                  {type === 'k3' ? 'Insiden K3' : type === 'lembur' ? 'Form F-BRIN-02-02 (Lembur)' : type === 'perpanjangan' ? 'Perpanjangan Riset' : 'Bebas Lab'}
+                  {type === 'k3'
+                    ? 'Insiden K3'
+                    : type === 'lembur'
+                    ? 'Form F-BRIN-02-02 (Lembur)'
+                    : type === 'perpanjangan'
+                    ? 'Perpanjangan Riset'
+                    : 'Bebas Lab'}
                 </span>
                 <h3 className="text-xl font-extrabold text-slate-800 dark:text-slate-100 mt-1">
                   {item.profiles?.nama_lengkap || 'Periset'}
                 </h3>
-                <p className="text-xs text-slate-500">{item.profiles?.instansi || item.profiles?.asal_kelris || '-'}</p>
+                <p className="text-xs text-slate-500">
+                  {item.profiles?.instansi || item.profiles?.asal_kelris || '-'}
+                </p>
               </div>
               <button
                 onClick={() => setIsOpen(false)}
@@ -166,18 +193,44 @@ export default function DetailLayananModal({ type, item }: DetailLayananModalPro
                   )}
 
                   {/* DETAIL INFORMASI PENELITIAN & JADWAL */}
-                  <div className="bg-slate-50 dark:bg-slate-800/50 p-3.5 rounded-xl border border-slate-100 dark:border-slate-700 space-y-1.5">
-                    <p>🔬 <strong>Judul Penelitian:</strong> {item.judul_penelitian || '-'}</p>
-                    <p>📅 <strong>Tanggal Lembur:</strong> {item.tanggal_lembur}</p>
-                    <p>⏰ <strong>Waktu Akses:</strong> {item.waktu_mulai?.slice(0, 5)} - {item.waktu_selesai?.slice(0, 5)} WIB</p>
+                  <div className="bg-slate-50 dark:bg-slate-800/50 p-3.5 rounded-xl border border-slate-100 dark:border-slate-700 space-y-2">
+                    <div>
+                      <span className="text-slate-400 block text-[10px] uppercase font-bold">Judul Penelitian</span>
+                      <strong className="text-slate-800 dark:text-slate-100">{item.judul_penelitian || '-'}</strong>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-700/70">
+                      <div>
+                        <span className="text-slate-400 block text-[10px] uppercase font-bold">Tanggal Lembur</span>
+                        <strong>📅 {formatTglSaja(item.tanggal_lembur)}</strong>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px] uppercase font-bold">Waktu Akses</span>
+                        <strong className="text-blue-600 dark:text-blue-400">
+                          ⏰ {item.waktu_mulai?.slice(0, 5) || '-'} – {item.waktu_selesai?.slice(0, 5) || '-'} WIB
+                        </strong>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* TUJUAN LEMBUR */}
+                  <div>
+                    <span className="font-bold text-slate-800 dark:text-slate-100 block mb-1">Tujuan / Alasan Lembur:</span>
+                    <p className="p-3 bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-100 dark:border-slate-800 italic leading-relaxed">
+                      "{item.tujuan_lembur || '-'}"
+                    </p>
                   </div>
 
                   {/* RINCIAN LAB */}
                   <div>
-                    <span className="font-bold text-slate-800 dark:text-slate-100 block mb-1">Laboratorium yang Dipakai:</span>
+                    <span className="font-bold text-slate-800 dark:text-slate-100 block mb-1">
+                      Laboratorium yang Dipakai ({daftarLab.length}):
+                    </span>
                     <ul className="list-disc pl-5 bg-slate-50 dark:bg-slate-950 p-3 rounded-xl border border-slate-100 dark:border-slate-800 space-y-1">
                       {daftarLab.length > 0 ? (
-                        daftarLab.map((lab: string, idx: number) => <li key={idx}>{lab}</li>)
+                        daftarLab.map((lab: any, idx: number) => (
+                          <li key={idx}>{typeof lab === 'string' ? lab : lab.nama_lab || JSON.stringify(lab)}</li>
+                        ))
                       ) : (
                         <li className="italic text-slate-400">Tidak ada rincian lab</li>
                       )}
@@ -187,11 +240,15 @@ export default function DetailLayananModal({ type, item }: DetailLayananModalPro
                   {/* RINCIAN MAHASISWA & PENDAMPING */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <span className="font-bold text-slate-800 dark:text-slate-100 block mb-1">Mahasiswa Mengikuti:</span>
+                      <span className="font-bold text-slate-800 dark:text-slate-100 block mb-1">
+                        Mahasiswa Mengikuti ({daftarMahasiswa.length}):
+                      </span>
                       <div className="bg-slate-50 dark:bg-slate-950 p-2.5 rounded-xl border border-slate-100 dark:border-slate-800 space-y-1">
                         {daftarMahasiswa.length > 0 ? (
                           daftarMahasiswa.map((m: any, idx: number) => (
-                            <p key={idx} className="text-[11px]">• <strong>{m.nama}</strong> ({m.nim})</p>
+                            <p key={idx} className="text-[11px]">
+                              • <strong>{m.nama || '-'}</strong> {m.nim ? `(${m.nim})` : ''}
+                            </p>
                           ))
                         ) : (
                           <p className="italic text-slate-400 text-[11px]">Tidak ada mahasiswa</p>
@@ -200,24 +257,21 @@ export default function DetailLayananModal({ type, item }: DetailLayananModalPro
                     </div>
 
                     <div>
-                      <span className="font-bold text-slate-800 dark:text-slate-100 block mb-1">Periset Pendamping:</span>
+                      <span className="font-bold text-slate-800 dark:text-slate-100 block mb-1">
+                        Periset Pendamping ({daftarPendamping.length}):
+                      </span>
                       <div className="bg-slate-50 dark:bg-slate-950 p-2.5 rounded-xl border border-slate-100 dark:border-slate-800 space-y-1">
                         {daftarPendamping.length > 0 ? (
                           daftarPendamping.map((p: any, idx: number) => (
-                            <p key={idx} className="text-[11px]">• <strong>{p.nama}</strong> ({p.nip})</p>
+                            <p key={idx} className="text-[11px]">
+                              • <strong>{p.nama || '-'}</strong> {p.nip ? `(${p.nip})` : ''}
+                            </p>
                           ))
                         ) : (
                           <p className="italic text-slate-400 text-[11px]">Sivitas BRIN Mandiri</p>
                         )}
                       </div>
                     </div>
-                  </div>
-
-                  <div>
-                    <span className="font-bold text-slate-800 dark:text-slate-100 block mb-1">Tujuan / Alasan Lembur:</span>
-                    <p className="p-3 bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-100 dark:border-slate-800 italic">
-                      "{item.tujuan_lembur}"
-                    </p>
                   </div>
                 </>
               )}
@@ -251,6 +305,18 @@ export default function DetailLayananModal({ type, item }: DetailLayananModalPro
               {/* DETAIL BEBAS LAB */}
               {type === 'bebas_lab' && (
                 <>
+                  <div className="bg-blue-50/70 dark:bg-blue-950/30 p-3.5 rounded-xl border border-blue-100 dark:border-blue-900/50 space-y-1">
+                    <span className="text-blue-600 dark:text-blue-400 block text-[10px] uppercase font-bold">
+                      Peneliti Host Pembimbing (host_id)
+                    </span>
+                    <p className="font-extrabold text-sm text-slate-800 dark:text-slate-100">
+                      👨‍🔬 {hostDisplay}
+                    </p>
+                    {item.host_id && hostDisplay !== item.host_id && (
+                      <p className="text-[10px] font-mono text-slate-400">ID: {item.host_id}</p>
+                    )}
+                  </div>
+
                   <div className="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-100 dark:border-slate-700 space-y-1">
                     <p className="font-bold text-slate-800 dark:text-slate-200 mb-2">Checklist Tanggung Jawab:</p>
                     <p>✓ Kebersihan area meja riset & fungsionalitas lab</p>

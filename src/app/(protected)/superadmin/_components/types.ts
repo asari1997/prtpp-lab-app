@@ -27,7 +27,10 @@ export interface InstansiStat {
 
 export interface MonthlyTrendStat {
   bulan: string;
-  jumlah: number;
+  total: number;
+  selesai: number;
+  aktif: number;   // Disetujui / Sedang Berjalan / Menunggu
+  batal: number;   // Batal / Ditolak
 }
 
 export interface TopToolStat {

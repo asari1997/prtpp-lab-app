@@ -166,28 +166,53 @@ export default async function SuperadminPage(props: {
   const validReservasi = reservasiList.filter(r => !['Batal', 'Ditolak'].includes(r.status_reservasi));
   const completionRate = validReservasi.length > 0 ? Math.round((totalSelesai / validReservasi.length) * 100) : 0;
 
-  // 6. Tren Bulanan & Top Tools
+  // 6. Tren Bulanan Multi-Status & Top Tools
   const currentYear = new Date().getFullYear();
   const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Ags', 'Sep', 'Okt', 'Nov', 'Des'];
-  const monthlyTrendArray = new Array(12).fill(0);
+
+  // Struktur penampung breakdown per bulan
+  const monthlyBreakdown = Array.from({ length: 12 }, () => ({
+    total: 0,
+    selesai: 0,
+    aktif: 0,
+    batal: 0
+  }));
 
   const toolUsageCount: Record<string, number> = {};
 
   reservasiList.forEach(req => {
+    // Hitung penggunaan alat populer (hanya yang tidak batal/ditolak)
     if (!['Ditolak', 'Batal'].includes(req.status_reservasi)) {
       const alatName = req.katalog_alat?.nama_alat || 'Alat Lain';
       toolUsageCount[alatName] = (toolUsageCount[alatName] || 0) + 1;
+    }
 
-      if (req.waktu_mulai_rencana) {
-        const date = new Date(req.waktu_mulai_rencana);
-        if (date.getFullYear() === currentYear) monthlyTrendArray[date.getMonth()] += 1;
+    // Agregasi Tren Bulanan berdasarkan Tahun Berjalan
+    if (req.waktu_mulai_rencana) {
+      const date = new Date(req.waktu_mulai_rencana);
+      if (date.getFullYear() === currentYear) {
+        const monthIdx = date.getMonth();
+        const status = req.status_reservasi;
+
+        monthlyBreakdown[monthIdx].total += 1;
+
+        if (status === 'Selesai') {
+          monthlyBreakdown[monthIdx].selesai += 1;
+        } else if (['Disetujui', 'Sedang Berjalan', 'Menunggu Persetujuan'].includes(status)) {
+          monthlyBreakdown[monthIdx].aktif += 1;
+        } else if (['Batal', 'Ditolak'].includes(status)) {
+          monthlyBreakdown[monthIdx].batal += 1;
+        }
       }
     }
   });
 
   const monthlyTrendChartData: MonthlyTrendStat[] = monthNames.map((bulan, idx) => ({
     bulan,
-    jumlah: monthlyTrendArray[idx]
+    total: monthlyBreakdown[idx].total,
+    selesai: monthlyBreakdown[idx].selesai,
+    aktif: monthlyBreakdown[idx].aktif,
+    batal: monthlyBreakdown[idx].batal
   }));
 
   const topToolsChartData: TopToolStat[] = Object.entries(toolUsageCount)

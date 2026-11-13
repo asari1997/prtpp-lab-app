@@ -38,18 +38,19 @@ export default async function AdminLayananPage(props: {
     .order('waktu_kejadian', { ascending: false });
 
   let queryLembur = supabase
-  .from('pengajuan_lembur')
-  .select('*, profiles!user_id(nama_lengkap, instansi, tipe_user, nip, nim_nik, no_hp, asal_kelris)')
-  .order('tanggal_lembur', { ascending: false });
+    .from('pengajuan_lembur')
+    .select('*, profiles!user_id(nama_lengkap, instansi, tipe_user, nip, nim_nik, no_hp, asal_kelris)')
+    .order('tanggal_lembur', { ascending: false });
 
   let queryPerpanjangan = supabase
     .from('pengajuan_perpanjangan')
     .select('*, profiles!user_id(nama_lengkap, instansi, tipe_user)')
     .order('created_at', { ascending: false });
 
+  // Sertakan join ke profiles!host_id agar nama Peneliti Host Pembimbing tampil di DetailLayananModal
   let queryBebasLab = supabase
     .from('pengajuan_bebas_lab')
-    .select('*, profiles!user_id(nama_lengkap, instansi)')
+    .select('*, profiles!user_id(nama_lengkap, instansi), profiles_host:profiles!host_id(nama_lengkap, nip, asal_kelris)')
     .order('created_at', { ascending: false });
 
   if (activeTab === 'antrean') {
@@ -78,8 +79,20 @@ export default async function AdminLayananPage(props: {
     return (list || []).filter((item: any) => {
       const namaUser = item.profiles?.nama_lengkap?.toLowerCase() || '';
       const instansi = item.profiles?.instansi?.toLowerCase() || '';
-      const ekstra = (item.jenis_insiden || item.tujuan_lembur || item.alasan_perpanjangan || '').toLowerCase();
-      return namaUser.includes(qLower) || instansi.includes(qLower) || ekstra.includes(qLower);
+      const namaHost = item.profiles_host?.nama_lengkap?.toLowerCase() || '';
+      const ekstra = (
+        item.jenis_insiden ||
+        item.judul_penelitian ||
+        item.tujuan_lembur ||
+        item.alasan_perpanjangan ||
+        ''
+      ).toLowerCase();
+      return (
+        namaUser.includes(qLower) ||
+        instansi.includes(qLower) ||
+        namaHost.includes(qLower) ||
+        ekstra.includes(qLower)
+      );
     });
   };
 
@@ -149,9 +162,9 @@ export default async function AdminLayananPage(props: {
           <input 
             type="text" 
             name="q" 
-            placeholder="Cari periset / instansi..." 
+            placeholder="Cari periset / instansi / judul..." 
             defaultValue={searchQuery}
-            className="w-full md:w-60 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-semibold outline-none focus:ring-2 focus:ring-rose-500 text-slate-800 dark:text-slate-100"
+            className="w-full md:w-64 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-semibold outline-none focus:ring-2 focus:ring-rose-500 text-slate-800 dark:text-slate-100"
           />
           <button type="submit" className="bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white px-4 py-2 rounded-xl text-xs font-bold transition-colors">
             Cari
@@ -175,20 +188,19 @@ export default async function AdminLayananPage(props: {
             {laporanK3.length > 0 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                 {laporanK3.map((req: any) => (
-                  <div key={req.id} className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm relative flex flex-col">
+                  <div key={req.id} className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm relative flex flex-col overflow-hidden">
                     <div className="absolute top-0 left-0 w-full h-1 bg-red-500"></div>
-                    <div className="flex justify-between items-start mb-3">
+                    <div className="flex justify-between items-start gap-2 mb-3">
                       <div>
                         <h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm">{req.jenis_insiden}</h3>
                         <p className="text-[11px] text-slate-500 mt-0.5">Pelapor: <strong>{req.profiles?.nama_lengkap}</strong></p>
                       </div>
-                      <span className="text-[9px] font-bold px-2 py-1 rounded bg-amber-50 text-amber-600 border border-amber-200">
-                        {req.status_laporan}
-                      </span>
+                      <DetailLayananModal type="k3" item={req} />
                     </div>
 
-                    <div className="text-[11px] text-slate-600 dark:text-slate-400 mb-3 bg-slate-50 dark:bg-slate-800/50 p-2 rounded-lg">
-                      📍 {req.lokasi_kejadian} • 📅 {formatTgl(req.waktu_kejadian)}
+                    <div className="text-[11px] text-slate-600 dark:text-slate-400 mb-3 bg-slate-50 dark:bg-slate-800/50 p-2.5 rounded-lg space-y-1">
+                      <p className="text-red-600 dark:text-red-400 font-semibold">📍 {req.lokasi_kejadian}</p>
+                      <p>📅 {formatTgl(req.waktu_kejadian)}</p>
                     </div>
 
                     <p className="text-xs text-slate-700 dark:text-slate-300 mb-4 line-clamp-3 italic">"{req.deskripsi}"</p>
@@ -216,15 +228,32 @@ export default async function AdminLayananPage(props: {
             {ajuanLembur.length > 0 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {ajuanLembur.map((req: any) => (
-                  <div key={req.id} className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-amber-200 dark:border-amber-900/50 shadow-sm relative flex flex-col">
+                  <div key={req.id} className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-amber-200 dark:border-amber-900/50 shadow-sm relative flex flex-col overflow-hidden">
                     <div className="absolute top-0 left-0 w-full h-1.5 bg-amber-500"></div>
-                    <h3 className="font-bold text-slate-800 dark:text-slate-100">{req.profiles?.nama_lengkap}</h3>
-                    <p className="text-xs text-slate-500 mb-3">{req.profiles?.instansi}</p>
-                    <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl text-xs mb-3">
-                      📅 {formatTgl(req.tanggal_lembur)} • ⏰ {req.waktu_mulai?.slice(0,5)} - {req.waktu_selesai?.slice(0,5)} WIB
+                    <div className="flex justify-between items-start gap-2 mb-3">
+                      <div>
+                        <h3 className="font-bold text-slate-800 dark:text-slate-100">{req.profiles?.nama_lengkap}</h3>
+                        <p className="text-xs text-slate-500">{req.profiles?.instansi || req.profiles?.asal_kelris || '-'}</p>
+                      </div>
+                      <DetailLayananModal type="lembur" item={req} />
                     </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-400 mb-4 italic">"{req.tujuan_lembur}"</p>
-                    <div className="mt-auto">
+
+                    {req.judul_penelitian && (
+                      <p className="text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-2 line-clamp-2">
+                        🔬 {req.judul_penelitian}
+                      </p>
+                    )}
+
+                    <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl text-xs mb-3 space-y-1">
+                      <p>📅 <strong>{formatTgl(req.tanggal_lembur)}</strong></p>
+                      <p className="text-amber-700 dark:text-amber-400 font-bold">
+                        ⏰ {req.waktu_mulai?.slice(0, 5)} – {req.waktu_selesai?.slice(0, 5)} WIB
+                      </p>
+                    </div>
+
+                    <p className="text-xs text-slate-600 dark:text-slate-400 mb-4 line-clamp-2 italic">"{req.tujuan_lembur}"</p>
+
+                    <div className="mt-auto pt-3 border-t border-slate-100 dark:border-slate-800">
                       {userRole === 'superadmin' ? (
                         <LemburActionButtons id={req.id} peran="admin" />
                       ) : (
@@ -251,15 +280,23 @@ export default async function AdminLayananPage(props: {
             {ajuanPerpanjangan.length > 0 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {ajuanPerpanjangan.map((req: any) => (
-                  <div key={req.id} className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-orange-200 dark:border-orange-900/50 shadow-sm relative flex flex-col">
+                  <div key={req.id} className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-orange-200 dark:border-orange-900/50 shadow-sm relative flex flex-col overflow-hidden">
                     <div className="absolute top-0 left-0 w-full h-1.5 bg-orange-500"></div>
-                    <h3 className="font-bold text-slate-800 dark:text-slate-100">{req.profiles?.nama_lengkap}</h3>
-                    <p className="text-xs text-slate-500 mb-3">{req.profiles?.instansi}</p>
+                    <div className="flex justify-between items-start gap-2 mb-3">
+                      <div>
+                        <h3 className="font-bold text-slate-800 dark:text-slate-100">{req.profiles?.nama_lengkap}</h3>
+                        <p className="text-xs text-slate-500">{req.profiles?.instansi}</p>
+                      </div>
+                      <DetailLayananModal type="perpanjangan" item={req} />
+                    </div>
+
                     <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl text-xs mb-3">
                       Batas Baru: <strong className="text-orange-600">{formatTgl(req.tanggal_berakhir_baru)}</strong>
                     </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-400 mb-4 italic">"{req.alasan_perpanjangan}"</p>
-                    <div className="mt-auto">
+
+                    <p className="text-xs text-slate-600 dark:text-slate-400 mb-4 line-clamp-2 italic">"{req.alasan_perpanjangan}"</p>
+
+                    <div className="mt-auto pt-3 border-t border-slate-100 dark:border-slate-800">
                       <PerpanjanganActionButtons id={req.id} peran="admin" />
                     </div>
                   </div>
@@ -282,10 +319,26 @@ export default async function AdminLayananPage(props: {
             {ajuanBebasLab.length > 0 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {ajuanBebasLab.map((req: any) => (
-                  <div key={req.id} className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-emerald-200 dark:border-emerald-900/50 shadow-sm flex flex-col">
-                    <h3 className="font-bold text-slate-800 dark:text-slate-100">{req.profiles?.nama_lengkap}</h3>
-                    <p className="text-xs text-slate-500 mb-4">{req.profiles?.instansi}</p>
-                    <BebasLabActionButtons id={req.id} peran="admin" />
+                  <div key={req.id} className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-emerald-200 dark:border-emerald-900/50 shadow-sm relative flex flex-col overflow-hidden">
+                    <div className="absolute top-0 left-0 w-full h-1.5 bg-emerald-500"></div>
+                    <div className="flex justify-between items-start gap-2 mb-3">
+                      <div>
+                        <h3 className="font-bold text-slate-800 dark:text-slate-100">{req.profiles?.nama_lengkap}</h3>
+                        <p className="text-xs text-slate-500">{req.profiles?.instansi}</p>
+                      </div>
+                      <DetailLayananModal type="bebas_lab" item={req} />
+                    </div>
+
+                    <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl text-xs mb-4">
+                      <span className="text-slate-400 block text-[10px] uppercase font-bold">Host Pembimbing</span>
+                      <strong className="text-slate-700 dark:text-slate-200">
+                        👨‍🔬 {req.profiles_host?.nama_lengkap || req.host_id || 'Sivitas Mandiri'}
+                      </strong>
+                    </div>
+
+                    <div className="mt-auto pt-3 border-t border-slate-100 dark:border-slate-800">
+                      <BebasLabActionButtons id={req.id} peran="admin" />
+                    </div>
                   </div>
                 ))}
               </div>
@@ -379,7 +432,9 @@ export default async function AdminLayananPage(props: {
                         <td className="p-4 font-bold text-slate-700 dark:text-slate-300">{formatTgl(item.tanggal_lembur)}</td>
                         <td className="p-4 font-medium text-slate-800 dark:text-slate-200">{item.profiles?.nama_lengkap}</td>
                         <td className="p-4 text-slate-500">{item.profiles?.instansi}</td>
-                        <td className="p-4 text-amber-700 dark:text-amber-400 font-bold">{item.waktu_mulai?.slice(0,5)} - {item.waktu_selesai?.slice(0,5)} WIB</td>
+                        <td className="p-4 text-amber-700 dark:text-amber-400 font-bold">
+                          {item.waktu_mulai?.slice(0, 5)} – {item.waktu_selesai?.slice(0, 5)} WIB
+                        </td>
                         <td className="p-4">
                           <span className={`px-2.5 py-1 rounded-md font-bold text-[10px] border ${
                             item.persetujuan_admin === 'Disetujui' 
@@ -467,6 +522,7 @@ export default async function AdminLayananPage(props: {
                     <tr>
                       <th className="p-4">Periset</th>
                       <th className="p-4">Instansi</th>
+                      <th className="p-4">Host Pembimbing</th>
                       <th className="p-4">Status Admin</th>
                       <th className="p-4 text-center">Aksi</th>
                     </tr>
@@ -476,6 +532,9 @@ export default async function AdminLayananPage(props: {
                       <tr key={item.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
                         <td className="p-4 font-medium text-slate-800 dark:text-slate-200">{item.profiles?.nama_lengkap}</td>
                         <td className="p-4 text-slate-500">{item.profiles?.instansi}</td>
+                        <td className="p-4 text-slate-700 dark:text-slate-300 font-medium">
+                          {item.profiles_host?.nama_lengkap || item.host_id || '-'}
+                        </td>
                         <td className="p-4">
                           <span className={`px-2.5 py-1 rounded-md font-bold text-[10px] border ${
                             item.persetujuan_admin === 'Disetujui' 

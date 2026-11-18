@@ -11,7 +11,6 @@ export default async function InduksiPage() {
 
   if (!user) redirect('/login');
 
-  // Cek status induksi terakhir pengguna
   const { data: riwayatTerakhir } = await supabase
     .from('riwayat_induksi')
     .select('skor_tes, status_lulus, waktu_tes')
@@ -21,7 +20,7 @@ export default async function InduksiPage() {
     .single();
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-10 pb-20">
+    <div className="max-w-6xl mx-auto px-4 py-10 pb-20">
       <InduksiInteractive riwayat={riwayatTerakhir} />
     </div>
   );
